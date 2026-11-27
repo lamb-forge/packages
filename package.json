@@ -1,0 +1,25 @@
+{
+  "name": "lambforge-packages",
+  "private": true,
+  "description": "Lambforge npm packages (@lambforge/*) - one version for all",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "lerna run build",
+    "test": "lerna run test",
+    "lint": "lerna run lint",
+    "changelog": "node scripts/changelog.mjs",
+    "release": "lerna version patch --yes --no-private"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "lerna": "^8.2.0",
+    "tsx": "^4.19.0",
+    "typescript": "~5.9.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

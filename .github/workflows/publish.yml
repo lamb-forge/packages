@@ -1,0 +1,29 @@
+name: Publish
+
+# Every push to main: build + test, then publish each package whose version
+# is not on npm yet (lerna publish from-package). A normal commit publishes
+# nothing; `npm run release` (lerna version, one version for all packages)
+# bumps, tags and pushes - that push publishes.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npx lerna publish from-package --yes --no-private
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_DEPLOY_TOKEN }}

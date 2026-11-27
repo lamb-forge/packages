@@ -1,0 +1,30 @@
+{
+  "name": "@lambforge/runtime",
+  "version": "0.0.1",
+  "description": "Tell Lambforge how your lambda is doing: health checks (readiness / liveness) and work that must finish before the pod stops",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lamb-forge/packages.git",
+    "directory": "packages/runtime"
+  },
+  "homepage": "https://lambforge.com/docs",
+  "keywords": ["lambforge", "health-check", "kubernetes", "graceful-shutdown", "serverless"],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "rxjs": "^7.8.2"
+  }
+}
