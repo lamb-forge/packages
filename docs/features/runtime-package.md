@@ -43,6 +43,7 @@ Promise, by hand), waitForIdle$.
 
 ## How to debug
 
+- The lambda's logs: `[health] <name> failing: <error>` / `[health] <name> recovered`, one line per change (a Kubernetes probe event carries only the HTTP status).
 - `/__lambforge/ready` lists every check and its last error.
 - A check registered but never shown: the lambda's bundle created its own
   registry before the runtime did - the runtime image is older than 0.0.98.

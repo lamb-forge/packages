@@ -37,7 +37,9 @@ The runtime answers Kubernetes from these checks:
 | `/__lambforge/ready` | every 10 s | take the pod out of rotation |
 | `/__lambforge/live` | every 15 s | restart the container (a `liveness` check failing for `LAMBFORGE_HEALTH_FAIL_AFTER_MS`, default 60 s) |
 
-Both answer 200 when nothing is registered.
+Both answer 200 when nothing is registered. Every change of a check is
+logged once (`[health] redis failing: <error>`, `[health] redis recovered`),
+so the lambda's logs say which check failed and why.
 
 ## Work that must finish (`trackWork`)
 

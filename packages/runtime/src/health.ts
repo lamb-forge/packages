@@ -13,7 +13,7 @@
  * the same one. Outside the runtime (local dev, tests) the registry still
  * works, it is just never asked.
  */
-import { defer, forkJoin, from, Observable, of } from 'rxjs';
+import { defer, forkJoin, from, Observable, of, TimeoutError } from 'rxjs';
 import { catchError, map, timeout } from 'rxjs/operators';
 
 export interface HealthCheck {
@@ -91,9 +91,23 @@ export class HealthRegistry implements HealthRegistryLike {
         runCheck$(c.check).pipe(
           timeout(c.timeout ?? 2000),
           map(() => null as string | null),
-          catchError((e) => of(errorText(e))),
+          catchError((e) =>
+            of(
+              e instanceof TimeoutError
+                ? `no answer within ${c.timeout ?? 2000} ms`
+                : errorText(e),
+            ),
+          ),
           map((error) => {
             const t = now();
+            const wasFailing = c.failingSince !== null;
+            // one log line per change, so the lambda's logs say which check
+            // failed and why (a Kubernetes probe event only has the status)
+            if (error && !wasFailing) {
+              console.warn(`[health] ${c.name} failing: ${error}`);
+            } else if (!error && wasFailing) {
+              console.log(`[health] ${c.name} recovered`);
+            }
             c.failingSince = error ? (c.failingSince ?? t) : null;
             return {
               name: c.name,

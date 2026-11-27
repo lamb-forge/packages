@@ -9,7 +9,9 @@
   health.ts; checks may now also return an Observable), `trackWork`
   (Observable, Promise or by hand) on a process-wide `WorkCounter`,
   `waitForIdle$(busy, options)` for runtimes. Registries are shared through
-  `Symbol.for('lambforge.health' | 'lambforge.work')`.
+  `Symbol.for('lambforge.health' | 'lambforge.work')`. Each change of a
+  check is logged once (`[health] <name> failing: <error>` / `recovered`);
+  a timeout reads `no answer within <n> ms`.
 - **Test:** `npm test` - 10 node:test cases (registry, timeout, Observable
   checks, global sharing, liveness failAfter, trackWork x3, waitForIdle$ x2).
 - **Debug:** `/__lambforge/ready` shows each check's error; see
