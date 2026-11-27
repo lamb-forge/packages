@@ -1,6 +1,6 @@
 {
   "name": "@lambforge/runtime",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Tell Lambforge how your lambda is doing: health checks (readiness / liveness) and work that must finish before the pod stops",
   "license": "MIT",
   "main": "dist/index.js",
@@ -15,7 +15,13 @@
     "directory": "packages/runtime"
   },
   "homepage": "https://lambforge.com/docs",
-  "keywords": ["lambforge", "health-check", "kubernetes", "graceful-shutdown", "serverless"],
+  "keywords": [
+    "lambforge",
+    "health-check",
+    "kubernetes",
+    "graceful-shutdown",
+    "serverless"
+  ],
   "publishConfig": {
     "access": "public"
   },
