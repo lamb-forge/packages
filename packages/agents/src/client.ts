@@ -66,6 +66,12 @@ export interface AgentClientOptions {
     deviceId?: string;
     agents?: string[];
   };
+  /**
+   * The visitor's own token, sent with every message so an agent whose MCP
+   * server receives `forward` (or `auto`) gets it. Default with `exchange`:
+   * its `idToken` (fetched fresh per message). `false` = never send one.
+   */
+  credential?: Lazy<string | null | undefined> | false;
   fetch?: FetchLike;
   /** WebSocket implementation (Node < 22: `require('ws')`); `false` = poll */
   WebSocket?: WebSocketConstructor | false;
@@ -137,6 +143,17 @@ export class AgentClient {
   /** Forget the session (the next call gets a new one). */
   invalidate(): void {
     this.current = null;
+  }
+
+  /** The credential for one message (see `credential`); undefined = none. */
+  credential$(): Observable<string | undefined> {
+    const o = this.options;
+    const source =
+      o.credential === false
+        ? null
+        : o.credential ?? (o.exchange ? o.exchange.idToken : null);
+    if (!source) return of(undefined);
+    return lazy$(source).pipe(map((t) => t || undefined));
   }
 
   private session$(): Observable<SessionToken> {
@@ -371,16 +388,19 @@ export class AgentConversation {
    * instead. Nothing is resent automatically.
    */
   send(text: string, options: { credential?: string } = {}): Observable<AgentEvent> {
-    return this.client
-      .call$<SentMessage>(
-        DOCS.send,
-        {
-          agent: this.agent,
-          conversationId: this.id,
-          text,
-          credential: options.credential,
-        },
-        'sendAgentMessage',
+    const credential$ =
+      options.credential !== undefined
+        ? of(options.credential)
+        : this.client.credential$();
+    return credential$
+      .pipe(
+        switchMap((credential) =>
+          this.client.call$<SentMessage>(
+            DOCS.send,
+            { agent: this.agent, conversationId: this.id, text, credential },
+            'sendAgentMessage',
+          ),
+        ),
       )
       .pipe(
         tap((sent) => (this.id = sent.conversationId)),

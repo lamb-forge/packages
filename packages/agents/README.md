@@ -56,6 +56,9 @@ Other ways to get a session:
 // the visitor's own sign-in token (an identity provider of your project)
 new AgentClient({ exchange: { projectId, idToken: () => auth.currentUser.getIdToken() } });
 
+// (each message then carries a fresh idToken as the credential, so agents whose
+// MCP server receives `forward` get the user's own token; `credential: false` = never)
+
 // anonymous visitors: a publishable key (lfp_...) + a Cloudflare Turnstile token
 new AgentClient({ anonymous: { publishableKey: 'lfp_...', turnstileToken: () => turnstile.getResponse() } });
 ```

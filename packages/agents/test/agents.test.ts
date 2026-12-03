@@ -111,6 +111,46 @@ describe('AgentClient sessions', () => {
     assert.equal(calls[1].authorization, 'S');
   });
 
+  it('exchange: every message carries a fresh id token as the credential (forward agents)', async () => {
+    let n = 0;
+    const { fetch, calls } = fakeFetch((c) =>
+      op(c.query) === 'exchangeAgentSession'
+        ? { data: { exchangeAgentSession: { token: 'S', expiresAt: null } } }
+        : op(c.query) === 'sendAgentMessage'
+          ? { data: { sendAgentMessage: { conversationId: 'c1', runId: 'r1', seq: 2 } } }
+          : { data: { agentConversationEvents: [] } },
+    );
+    const client = new AgentClient({
+      fetch,
+      WebSocket: false,
+      exchange: { projectId: 'p1', idToken: () => `id-${++n}` },
+    });
+    const sub = client.agent('Support').conversation().send('hi').subscribe();
+    await tick(5);
+    sub.unsubscribe();
+    const sent = calls.find((c) => op(c.query) === 'sendAgentMessage')!;
+    assert.equal(sent.variables.credential, 'id-1'); // fetched per message, before the session
+    assert.equal(sent.authorization, 'S');
+  });
+
+  it('credential: false never sends one; an explicit send credential wins', async () => {
+    const { fetch, calls } = fakeFetch((c) =>
+      op(c.query) === 'sendAgentMessage'
+        ? { data: { sendAgentMessage: { conversationId: 'c1', runId: 'r1', seq: 2 } } }
+        : { data: { agentConversationEvents: [] } },
+    );
+    const off = new AgentClient({ fetch, WebSocket: false, getToken: () => 'S', credential: false });
+    const a = off.agent('Support').conversation().send('hi').subscribe();
+    await tick(5);
+    a.unsubscribe();
+    const b = off.agent('Support').conversation().send('hi', { credential: 'mine' }).subscribe();
+    await tick(5);
+    b.unsubscribe();
+    const sends = calls.filter((c) => op(c.query) === 'sendAgentMessage');
+    assert.equal(sends[0].variables.credential, undefined);
+    assert.equal(sends[1].variables.credential, 'mine');
+  });
+
   it('anonymous: publishable key + turnstile + a valid device id', async () => {
     const { fetch, calls } = fakeFetch(() => ({
       data: { createAnonymousAgentSession: { token: 'A' }, sessionAgents: [] },

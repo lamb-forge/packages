@@ -32,3 +32,11 @@ verification (good + 8 refusals).
 - `unauthorized` from `events` right after connect = the session was
   refused at `connection_init` (`connection_error session-expired`); the
   client renews once, then errors.
+
+## Credentials for `forward` agents (0.0.3)
+
+`credential` option: every `send` carries the visitor's own token. With
+`exchange` it defaults to the `idToken` (fresh per message), so the chat
+element works with `forward` agents unchanged; `false` turns it off, an
+explicit `send(text, { credential })` wins.
+
