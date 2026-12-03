@@ -45,6 +45,43 @@ describe('chatReducer', () => {
     assert.equal(t.notice, null);
   });
 
+  it('deltas show the answer as it is written; the stored answer replaces it', () => {
+    const start = [
+      agentsLoaded({ agents: [{ id: 'a1', name: 'Support' }], agentId: 'a1' }),
+      sendMessage({ agentId: 'a1', conversationId: null, text: 'hi' }),
+    ];
+    const d = (segment: number, text: string, runId = 'r') =>
+      ev({ type: 'delta', seq: 0, runId, data: { segment, text } } as never);
+    const s = run(...start, d(0, 'Let me'), d(0, 'Let me check'));
+    assert.deepEqual(s.live, { runId: 'r', segment: 0, text: 'Let me check' });
+    // a late, shorter delta of the same segment and an older segment are ignored
+    const t = run(...start, d(0, 'Let me check'), d(1, ''), d(0, 'Let me'), d(1, 'You have'));
+    assert.deepEqual(t.live, { runId: 'r', segment: 1, text: 'You have' });
+    const u = run(
+      ...start,
+      d(1, 'You have 3'),
+      ev({ type: 'message', data: { id: 'm2', role: 'assistant', text: 'You have 3 tasks' } } as never),
+    );
+    assert.equal(u.live, null);
+    assert.equal(u.messages.at(-1)?.text, 'You have 3 tasks');
+  });
+
+  it('no live text outside a run; stop, error and run end clear it', () => {
+    const d = ev({ type: 'delta', seq: 0, data: { segment: 0, text: 'x' } } as never);
+    assert.equal(run(d).live, null);
+    const start = [
+      agentsLoaded({ agents: [{ id: 'a1', name: 'Support' }], agentId: 'a1' }),
+      sendMessage({ agentId: 'a1', conversationId: null, text: 'hi' }),
+      d,
+    ];
+    assert.equal(run(...start, stop({ agentId: 'a1', conversationId: null })).live, null);
+    assert.equal(run(...start, runEnded()).live, null);
+    assert.equal(
+      run(...start, ev({ type: 'error', data: { code: 'internal', message: 'x' } } as never)).live,
+      null,
+    );
+  });
+
   it('events of another conversation are ignored; an error stays shown after the run', () => {
     const s = run(
       historyLoaded({ agentId: null as never, detail: { id: 'c1', agentId: 'a1', messages: [] } }),

@@ -58,7 +58,14 @@ export type AgentEvent =
   | (EventBase & {
       type: 'error';
       data: { code: AgentErrorCode; message: string };
-    });
+    })
+  /**
+   * The answer while the model writes it: `text` is the WHOLE text of the
+   * segment so far (replace, don't append). A higher `segment` starts over
+   * (tools ran in between). Live only - never stored, never in catch-up,
+   * `seq` is 0. The `message` event that follows is the answer.
+   */
+  | (EventBase & { type: 'delta'; data: { segment: number; text: string } });
 
 export interface SentMessage {
   conversationId: string;

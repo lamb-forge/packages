@@ -50,6 +50,19 @@ duplicates; a dropped connection reconnects and catches up. Without a
 WebSocket (`WebSocket: false`, or Node < 22 without the `ws` package) the
 client polls.
 
+While the model writes, the WebSocket also delivers `delta` events:
+`data.text` is the **whole** text written so far (replace, don't append),
+`data.segment` grows when tools ran in between (start over). Deltas are live
+only - not stored, not in catch-up or polling, `seq` 0 - and the `message`
+event that follows is the answer:
+
+```ts
+conversation.send('How many open tasks do I have?').subscribe((e) => {
+  if (e.type === 'delta') render(e.data.text); // as it is written
+  if (e.type === 'message' && e.data.role === 'assistant') render(e.data.text); // final
+});
+```
+
 Other ways to get a session:
 
 ```ts

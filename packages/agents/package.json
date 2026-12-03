@@ -1,6 +1,6 @@
 {
   "name": "@lambforge/agents",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "Put your Lambforge agents on your own site or API: agent and session management with a key, visitor chat with live events (browser and Node)",
   "license": "MIT",
   "main": "dist/index.js",

@@ -148,7 +148,8 @@ export class LambforgeAgentChat extends LitElement {
   @property({ attribute: false }) strings: Partial<ChatStrings> = {};
 
   private store?: ChatStore;
-  private lastCount = 0;
+  /** messages + live text length: scroll when either grows */
+  private lastSize = '';
 
   private get shown(): boolean {
     return this.mode !== 'drawer' || this.open;
@@ -360,10 +361,16 @@ export class LambforgeAgentChat extends LitElement {
     const drawer = this.mode === 'drawer';
     const agent = state.agents.find((a) => a.id === state.agentId) ?? null;
     const title = this.heading || agent?.name || t.title;
-    const notice = state.notice;
-    if (state.messages.length !== this.lastCount) {
-      this.lastCount = state.messages.length;
-      this.updateComplete.then(() => requestAnimationFrame(() => this.scrollDown()));
+    const live = state.live?.text ? state.live : null;
+    // the answer being written replaces "thinking"
+    const notice = live && state.notice?.kind === 'busy' ? null : state.notice;
+    const size = `${state.messages.length}:${live?.text.length ?? 0}`;
+    if (size !== this.lastSize) {
+      // a new message always scrolls; live text only follows a reader at the bottom
+      const newMessage = size.split(':')[0] !== this.lastSize.split(':')[0];
+      this.lastSize = size;
+      const follow = newMessage || this.atBottom();
+      if (follow) this.updateComplete.then(() => requestAnimationFrame(() => this.scrollDown()));
     }
     return html`
       <button
@@ -407,8 +414,18 @@ export class LambforgeAgentChat extends LitElement {
             ${icon(ICON_CLOSE)}
           </button>
         </header>
-        <div class="messages" part="messages" role="log" aria-live="polite" aria-relevant="additions">
+        <div
+          class="messages"
+          part="messages"
+          role="log"
+          aria-live="polite"
+          aria-relevant="additions"
+          aria-busy=${String(!!live)}
+        >
           ${state.messages.length ? state.messages.map((m) => this.bubble(m)) : this.intro(state)}
+          ${live
+            ? html`<div class="msg assistant live" part="message assistant live">${renderMarkdown(live.text)}</div>`
+            : ''}
         </div>
         <div class="turnstile" ?hidden=${notice?.kind !== 'busy' || notice.what !== 'verifying'}></div>
         <div
@@ -459,6 +476,11 @@ export class LambforgeAgentChat extends LitElement {
           </div>`
         : ''}
     `;
+  }
+
+  private atBottom() {
+    const m = this.shadowRoot?.querySelector('.messages');
+    return !m || m.scrollHeight - m.scrollTop - m.clientHeight < 80;
   }
 
   private scrollDown() {

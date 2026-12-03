@@ -212,6 +212,23 @@ describe('events', () => {
     });
   }
 
+  it('delta events pass straight through: no seq gap, no catch-up, order kept', async () => {
+    const { client, calls } = clientWith({ 0: [ev(1, 'message'), ev(2, 'run-started')] });
+    const got = lastValueFrom(client.agent('Support').conversation().send('hi').pipe(toArray()));
+    await tick(5);
+    const ws = FakeSocket.all[0];
+    ws.server({ type: 'connection_ack' });
+    await tick(5);
+    const before = calls.filter((c) => op(c.query) === 'agentConversationEvents').length;
+    ws.server({ id: '1', type: 'data', payload: { data: { agentEvents: ev(0, 'delta', 'r1', { segment: 0, text: 'hel' }) } } });
+    ws.server({ id: '1', type: 'data', payload: { data: { agentEvents: ev(0, 'delta', 'r1', { segment: 0, text: 'hello' }) } } });
+    ws.server({ id: '1', type: 'data', payload: { data: { agentEvents: ev(3, 'message', 'r1', { role: 'assistant', text: 'hello' }) } } });
+    ws.server({ id: '1', type: 'data', payload: { data: { agentEvents: ev(4, 'done', 'r1') } } });
+    const events = await got;
+    assert.deepEqual(events.map((e) => `${e.seq}:${e.type}`), ['1:message', '2:run-started', '0:delta', '0:delta', '3:message', '4:done']);
+    assert.equal(calls.filter((c) => op(c.query) === 'agentConversationEvents').length, before);
+  });
+
   it('a gap in the live stream is filled from the server before delivering', async () => {
     const { client } = clientWith({ 0: [], 1: [ev(2, 'run-started')] });
     const got = lastValueFrom(client.events('c1', 0).pipe(take(3), toArray()));

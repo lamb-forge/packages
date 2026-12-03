@@ -125,6 +125,9 @@ header select {
 .msg pre { margin: 6px 0; padding: 8px; overflow-x: auto; border-radius: 8px; background: rgba(0,0,0,0.06); font-size: 13px; }
 .msg code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; }
 .msg a { color: inherit; }
+.msg.live > :last-child::after { content: '\\258D'; margin-left: 1px; opacity: 0.6; animation: lf-caret 1s steps(1) infinite; }
+@keyframes lf-caret { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .msg.live > :last-child::after { animation: none; } }
 .tools { font-size: 12px; color: var(--_muted); margin-top: 4px; }
 
 .welcome { color: var(--_muted); }

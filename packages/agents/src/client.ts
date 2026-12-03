@@ -264,7 +264,13 @@ export class AgentClient {
         }
       };
       const accept = (e: AgentEvent) => {
-        if (!e || e.seq <= last) return;
+        if (!e) return;
+        // live answer text: no seq, not stored - passed straight through
+        if (e.type === 'delta') {
+          subscriber.next(e);
+          return;
+        }
+        if (e.seq <= last) return;
         held.set(e.seq, e);
         flush();
         if (held.size) catchUp(); // a gap: ask the server what is missing
@@ -383,8 +389,8 @@ export class AgentConversation {
 
   /**
    * Send a message; emits the events of THAT run - the stored visitor
-   * message, `run-started`, the answer, then `done` or `error` - and
-   * completes. A failed send (limits, caps, an unavailable agent) errors
+   * message, `run-started`, `delta`s while the answer is written (over the
+   * WebSocket only), the answer, then `done` or `error` - and completes. A failed send (limits, caps, an unavailable agent) errors
    * instead. Nothing is resent automatically.
    */
   send(text: string, options: { credential?: string } = {}): Observable<AgentEvent> {

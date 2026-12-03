@@ -40,6 +40,15 @@ The gql-fission / legends stack (owner's choice 2026-12-03):
   construction and the others must already listen (a test covers it).
   `sendMessage` / `stop` carry agent + conversation in the payload (no
   reliance on whether effects see the state before or after the reducer).
+- **Live answer:** `delta` events fill `state.live` (`{ runId, segment, text }`
+  - the whole segment text, so the reducer replaces it; an older segment or
+  a shorter text of the same segment is ignored, deltas outside a run too).
+  The view shows it as an assistant bubble (`part="message assistant live"`,
+  a caret, no blink under `prefers-reduced-motion`) instead of "thinking";
+  the stored `message`, stop, error or the run's end clear it. The log is
+  `aria-busy` while it grows (screen readers announce the final answer
+  once). New messages always scroll down; live text follows only a reader
+  who is at the bottom.
 - The store is created in `State` (cold `defer`) and destroyed with
   <r-renderer>'s subscription (`finalize`).
 - `markdown.ts`: answers as lit templates (text bindings only; links only

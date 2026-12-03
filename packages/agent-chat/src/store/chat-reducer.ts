@@ -18,7 +18,7 @@ import {
 import { ChatState, initialChatState, toMessage } from './chat-state';
 
 const LOCAL_ID = /^local:/;
-const empty = { conversationId: null, messages: [], answering: false, notice: null };
+const empty = { conversationId: null, messages: [], answering: false, live: null, notice: null };
 
 export const chatReducer = reducer<ChatState>(
   initialChatState,
@@ -28,6 +28,7 @@ export const chatReducer = reducer<ChatState>(
   on(failed, (s, { payload }) => ({
     ...s,
     answering: false,
+    live: null,
     notice: { kind: 'error', code: payload },
   })),
   on(verifying, (s, { payload }) => ({
@@ -54,6 +55,7 @@ export const chatReducer = reducer<ChatState>(
           conversationId: payload.detail.id,
           messages: (payload.detail.messages ?? []).map(toMessage),
           answering: !!payload.detail.answering,
+          live: null,
           notice: payload.detail.answering ? { kind: 'busy', what: 'thinking' } : null,
         },
   ),
@@ -73,17 +75,24 @@ export const chatReducer = reducer<ChatState>(
   on(runEnded, (s) => ({
     ...s,
     answering: false,
+    live: null,
     notice: s.notice?.kind === 'busy' ? null : s.notice,
   })),
-  on(stop, (s) => ({ ...s, answering: false, notice: { kind: 'info', what: 'stopped' } })),
+  on(stop, (s) => ({ ...s, answering: false, live: null, notice: { kind: 'info', what: 'stopped' } })),
 );
 
 function withEvent(s: ChatState, event: AgentEvent): ChatState {
   const conversationId = s.conversationId ?? event.conversationId;
   if (event.conversationId !== conversationId) return s;
   if (event.type === 'error') {
-    return { ...s, conversationId, notice: { kind: 'error', code: event.data?.code ?? 'internal' } };
+    return {
+      ...s,
+      conversationId,
+      live: null,
+      notice: { kind: 'error', code: event.data?.code ?? 'internal' },
+    };
   }
+  if (event.type === 'delta') return withDelta({ ...s, conversationId }, event);
   if (event.type !== 'message' || !event.data?.id) return { ...s, conversationId };
   const message = toMessage(event.data);
   if (s.messages.some((m) => m.id === message.id)) return { ...s, conversationId };
@@ -94,5 +103,19 @@ function withEvent(s: ChatState, event: AgentEvent): ChatState {
       : -1;
   if (local >= 0) messages[local] = message;
   else messages.push(message);
-  return { ...s, conversationId, messages };
+  // the stored answer replaces the text written live
+  const live = message.role === 'assistant' ? null : s.live;
+  return { ...s, conversationId, messages, live };
+}
+
+/** A delta carries the whole text of its segment; a later segment starts over. */
+function withDelta(s: ChatState, event: Extract<AgentEvent, { type: 'delta' }>): ChatState {
+  if (!s.answering || !event.runId) return s;
+  const segment = Number(event.data?.segment) || 0;
+  const text = typeof event.data?.text === 'string' ? event.data.text : '';
+  const current = s.live?.runId === event.runId ? s.live : null;
+  // deltas can arrive out of order: never go back to an earlier segment
+  if (current && segment < current.segment) return s;
+  if (current && segment === current.segment && text.length < current.text.length) return s;
+  return { ...s, live: { runId: event.runId, segment, text } };
 }

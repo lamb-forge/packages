@@ -12,6 +12,7 @@ graphql-server `docs/features/embeddable-agents.md`).
 | `AgentClient` (browser or Node): one session source - `getToken`, `exchange` (identity provider) or `anonymous` (publishable key + Turnstile, device id in localStorage); renews 60 s before expiry and once on `session-expired` / `unauthorized` | `src/client.ts` |
 | `AgentConversation`: `send(text, {credential})` = that run's events (from the visitor message, `seq - 1`, to its `done` / `error`), `events(afterSeq?)`, `history()`, `abort()` | `src/client.ts` |
 | Event stream: ordered by `seq`, duplicates dropped, gaps filled with `agentConversationEvents(afterSeq)`; catch-up after every subscription start; reconnect with backoff (1 s .. 15 s, jitter); polling without a WebSocket | `AgentClient.events` |
+| `delta` events (live answer text, `seq` 0, never stored): passed straight through, outside the `seq` ordering - no gap, no catch-up; WebSocket only (polling never sees them) | `AgentClient.events` `accept` |
 | WebSocket: hand-written, both protocols. Offers `['graphql-ws', 'graphql-transport-ws']` - legacy FIRST: the current server (ws default handleProtocols + subscriptions-transport-ws) takes the first and closes 1002 on anything else (probed 2026-12-03). Follows the server's choice, so plan 53 (graphql-ws) needs no change here | `src/ws.ts` |
 | HTTP: `POST <url>/graphql`, the token RAW in `authorization` (never `Bearer `) | `src/http.ts` |
 | Operations in one place | `src/documents.ts` |

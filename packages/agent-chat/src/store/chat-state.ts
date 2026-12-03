@@ -13,6 +13,13 @@ export type Notice =
   | { kind: 'error'; code: AgentErrorCode | string }
   | { kind: 'info'; what: 'stopped' };
 
+/** The answer while the model writes it (delta events), until it is stored. */
+export interface LiveAnswer {
+  runId: string;
+  segment: number;
+  text: string;
+}
+
 export interface ChatState {
   /** the panel has been / is on screen */
   shown: boolean;
@@ -22,6 +29,8 @@ export interface ChatState {
   conversationId: string | null;
   messages: ChatMessage[];
   answering: boolean;
+  /** the answer being written; replaced by the stored message */
+  live: LiveAnswer | null;
   notice: Notice | null;
 }
 
@@ -32,6 +41,7 @@ export const initialChatState: ChatState = {
   conversationId: null,
   messages: [],
   answering: false,
+  live: null,
   notice: null,
 };
 
