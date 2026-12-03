@@ -32,8 +32,7 @@ import {
 import type { ChatState } from './chat-state';
 
 type State$ = Observable<ChatState>;
-/** untyped like legends' effects: `ofType(creator)` types each payload */
-type Action$ = Observable<any>;
+type Action$ = Observable<ChatAction>;
 
 /** What the effects need from the element (no DI: one store per chat). */
 export interface ChatContext {
@@ -67,7 +66,7 @@ export class ChatEffects {
   constructor(private readonly ctx: ChatContext) {}
 
   /** The first time the panel is on screen: the agents this session may use. */
-  connect$ = createEffect<ChatAction, ChatState>()((_action$: Action$, state$: State$) =>
+  connect$ = createEffect<ChatState, ChatAction>()((_action$: Action$, state$: State$) =>
     state$.pipe(
       filter((s) => s.shown),
       take(1),
@@ -87,7 +86,7 @@ export class ChatEffects {
   );
 
   /** The selected agent's latest conversation (resuming a running answer). */
-  select$ = createEffect<ChatAction, ChatState>()((action$: Action$) =>
+  select$ = createEffect<ChatState, ChatAction>()((action$: Action$) =>
     merge(
       action$.pipe(
         ofType(agentsLoaded),
@@ -132,7 +131,7 @@ export class ChatEffects {
    * actions until done / error, cancelled by stop, another agent or a new
    * conversation.
    */
-  run$ = createEffect<ChatAction, ChatState>()((action$: Action$) =>
+  run$ = createEffect<ChatState, ChatAction>()((action$: Action$) =>
     merge(
       action$.pipe(
         ofType(sendMessage),
@@ -153,13 +152,7 @@ export class ChatEffects {
     ).pipe(
       switchMap(({ c, events }) =>
         this.follow$(c, events).pipe(
-          takeUntil(
-            merge(
-              action$.pipe(ofType(stop)),
-              action$.pipe(ofType(pickAgent)),
-              action$.pipe(ofType(newConversation)),
-            ),
-          ),
+          takeUntil(action$.pipe(ofType(stop, pickAgent, newConversation))),
           endWith(runEnded()),
         ),
       ),
@@ -167,7 +160,7 @@ export class ChatEffects {
   );
 
   /** Tell the server to stop the answer. */
-  abort$ = createEffect<ChatAction, ChatState>()((action$: Action$) =>
+  abort$ = createEffect<ChatState, ChatAction>()((action$: Action$) =>
     action$.pipe(
       ofType(stop),
       mergeMap(({ payload }) => {
@@ -182,7 +175,7 @@ export class ChatEffects {
   );
 
   /** Failures also reach the page as an `error` event. */
-  failures$ = createEffect<ChatAction, ChatState>()((action$: Action$) =>
+  failures$ = createEffect<ChatState, ChatAction>()((action$: Action$) =>
     action$.pipe(
       ofType(failed),
       tap(({ payload }) => this.ctx.emit('error', { code: payload })),
@@ -205,7 +198,7 @@ export class ChatEffects {
         }
         if (e.type === 'error') this.ctx.emit('error', { code: e.data?.code ?? 'internal' });
       }),
-      map((e) => agentEvent(e) as ChatAction),
+      map((e): ChatAction => agentEvent(e)),
       catchError(fail),
     );
   }

@@ -39,15 +39,15 @@ The gql-fission / legends stack (owner's choice 2026-12-03):
 ## Build
 
 - `scripts/esbuild-common.mjs`: `lit-subpaths` (`@rxdi/lit-html` requires
-  `lit-html/directive` without `.js`; lit's exports list only `.js`) and
-  `one-rxjs` (CommonJS deps get rxjs's ES build - one rxjs in the bundle).
+  `lit-html/directive` without `.js`; lit's exports list only `.js`).
 - npm entries (`dist/index.mjs|cjs`): the rhtml/lit/store stack bundled,
   `@lambforge/agents` + `rxjs` external.
 - `dist/agent-chat.js`: the script-tag IIFE (`src/auto.ts` mounts from the
-  script's `data-*`), the SDK from source. 174 KB / 53 KB gzip - mostly
-  rxjs, because `@rxdi/redux-store` and `@rhtml/renderer` ship CommonJS
-  only (a `require('rxjs')` is not tree-shaken). ES builds of those two
-  would bring it to ~35 KB gzip.
+  script's `data-*`), the SDK from source. 122 KB / 39 KB gzip since
+  `@rxdi/redux-store` 7.0.1 ships an ES build (`module` -> `dist/esm`): its
+  CommonJS `require('rxjs')` used to pull in all of rxjs (0.0.2: 174 KB /
+  53 KB). Left to gain (~4 KB gzip): `@rxdi/lit-html` is CommonJS and
+  `export *`s lit's hydrate / polyfill support and every directive.
 - Tests: `scripts/test.mjs` bundles `test/*.test.ts` the same way and runs
   `node --test` (happy-dom; `test/dom-setup.ts` must be imported first and
   forces happy-dom's Event classes over Node's).
