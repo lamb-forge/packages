@@ -1,0 +1,68 @@
+# agent-chat-package - `@lambforge/agent-chat`
+
+`<lambforge-agent-chat>`: the visitor chat for embedded agents
+(graphql-server plan 51, phase 3), on top of `@lambforge/agents`. README =
+the user-facing docs.
+
+## Shape
+
+The gql-fission / legends stack (owner's choice 2026-12-03):
+
+- **Style A component** (`@rhtml/component`, `src/element.ts`): `State` =
+  the store's state, `Render` = `view(state)`; actions are `Reader`s over
+  the rendered state (`send(text)([state])`, `stopAnswer()([state])`) that
+  only dispatch. The JSDoc carries `@customElement lambforge-agent-chat`
+  + `@attr/@prop/@fires/@slot/@csspart/@cssprop` (IDE autocompletion);
+  `HTMLElementTagNameMap` types `createElement`.
+- **One `@rxdi/redux-store` store per element** (`src/store/`, like legends'
+  AdminStore, but not a DI singleton - a page may hold several chats; no
+  `@rxdi/core` in a script-tag bundle). `ts-action` creators, a pure
+  `chatReducer`, effects in `ChatEffects`:
+  - `connect$` - first time shown: `agents()` -> `agentsLoaded`
+  - `select$` - agentsLoaded / pickAgent -> latest conversation ->
+    `historyLoaded` (+ `resume` when it was answering)
+  - `run$` - sendMessage / resume -> the run's events until done / error;
+    `switchMap` (one run at a time), cancelled by stop / pick / new
+  - `abort$` - stop -> `abortAgentRun`
+  - `failures$` - `failed` -> the `error` DOM event
+  `connect$` is registered LAST: an inline chat starts it during store
+  construction and the others must already listen (a test covers it).
+  `sendMessage` / `stop` carry agent + conversation in the payload (no
+  reliance on whether effects see the state before or after the reducer).
+- The store is created in `State` (cold `defer`) and destroyed with
+  <r-renderer>'s subscription (`finalize`).
+- `markdown.ts`: answers as lit templates (text bindings only; links only
+  http(s)/mailto). `strings.ts`: en + bg. `turnstile.ts`: own widget
+  (`turnstile-sitekey`) or the hosted page in an iframe (token posted only
+  to the embedding origin).
+
+## Build
+
+- `scripts/esbuild-common.mjs`: `lit-subpaths` (`@rxdi/lit-html` requires
+  `lit-html/directive` without `.js`; lit's exports list only `.js`) and
+  `one-rxjs` (CommonJS deps get rxjs's ES build - one rxjs in the bundle).
+- npm entries (`dist/index.mjs|cjs`): the rhtml/lit/store stack bundled,
+  `@lambforge/agents` + `rxjs` external.
+- `dist/agent-chat.js`: the script-tag IIFE (`src/auto.ts` mounts from the
+  script's `data-*`), the SDK from source. 174 KB / 53 KB gzip - mostly
+  rxjs, because `@rxdi/redux-store` and `@rhtml/renderer` ship CommonJS
+  only (a `require('rxjs')` is not tree-shaken). ES builds of those two
+  would bring it to ~35 KB gzip.
+- Tests: `scripts/test.mjs` bundles `test/*.test.ts` the same way and runs
+  `node --test` (happy-dom; `test/dom-setup.ts` must be imported first and
+  forces happy-dom's Event classes over Node's).
+
+## Hosted bot check
+
+gql-fission `src/agent-turnstile.html` + `.js` (lambforge.com, own CSP with
+`frame-ancestors https:`): renders Turnstile with Lambforge's site key and
+posts `{ type: 'lambforge-turnstile', token }` to the `?origin=` it was
+given only. graphql-server accepts tokens solved on lambforge.com for every
+key (`AGENT_TURNSTILE_HOSTNAMES`) plus the key's own sites.
+
+## Verification
+
+`npm test` (reducer, markdown, element on a fake client: run, stop/abort,
+errors in bg, picker + restored history, Escape, no session), and a
+headless-Chromium smoke of `dist/agent-chat.js` (inline + script-tag drawer,
+token-url failure).

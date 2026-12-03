@@ -16,6 +16,13 @@ version for all packages). Node >= 20, TypeScript, RxJS.
   browsers); Node-only code goes to `src/node.ts` (`@lambforge/agents/node`).
   Keep `src/documents.ts` in sync with graphql-server's agent-embed schema.
 
+- `packages/agent-chat` - `@lambforge/agent-chat`: `<lambforge-agent-chat>`
+  (plan 51 phase 3). gql-fission stack: `@rhtml/component` Style A over a
+  per-element `@rxdi/redux-store` store (`src/store/`); every request is an
+  effect, the view only dispatches. Build/tests go through esbuild
+  (`scripts/esbuild-common.mjs`: lit subpaths + one rxjs) - plain
+  `tsc`/`node` cannot load `@rxdi/lit-html`.
+
 Rules:
 - RxJS for async flows; Promises only at a boundary.
 - Every change ships with a changelog fragment

@@ -1,0 +1,226 @@
+import { win } from './dom-setup';
+
+import assert from 'node:assert/strict';
+import { beforeEach, describe, it } from 'node:test';
+
+import { render } from '@rxdi/lit-html';
+import { Observable, of, Subject } from 'rxjs';
+import { take } from 'rxjs/operators';
+
+import { ChatState, LambforgeAgentChat, renderMarkdown, stringsFor } from '../src/index';
+
+const sleep = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+/** visible HTML without lit's comment markers */
+const clean = (s: string) => s.replace(/<!--[^>]*-->/g, '').replace(/\s+/g, ' ');
+
+describe('renderMarkdown (never HTML)', () => {
+  const html = (md: string) => {
+    const div = win.document.createElement('div');
+    render(renderMarkdown(md), div as never);
+    return clean(div.innerHTML);
+  };
+
+  it('markup in an answer stays text', () => {
+    const out = html('<img src=x onerror=alert(1)> <script>alert(1)</script>');
+    assert.ok(!out.includes('<img'));
+    assert.ok(!out.includes('<script'));
+    assert.ok(out.includes('&lt;img'));
+  });
+
+  it('only http(s) / mailto links, opened safely', () => {
+    const out = html('[ok](https://a.example) [bad](javascript:alert(1)) https://b.example/x.');
+    const a = win.document.createElement('div');
+    render(renderMarkdown('[ok](https://a.example)'), a as never);
+    const link = a.querySelector('a')!;
+    assert.deepEqual(
+      [link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel'), link.textContent],
+      ['https://a.example', '_blank', 'noopener noreferrer nofollow', 'ok'],
+    );
+    assert.ok(!out.includes('javascript:'));
+    assert.match(out, /href="https:\/\/b\.example\/x"/);
+  });
+
+  it('lists, code, emphasis', () => {
+    const out = html('**Overdue**:\n- one `INV-1`\n- *two*\n\n```\ncode <b>\n```');
+    assert.match(out, /<strong>Overdue<\/strong>/);
+    assert.match(out, /<li>one <code>INV-1<\/code><\/li>/);
+    assert.match(out, /<li><em>two<\/em><\/li>/);
+    assert.match(out, /<code data-lang="">code &lt;b&gt;<\/code>/);
+  });
+});
+
+describe('<lambforge-agent-chat>', () => {
+  type Ev = { type: string; seq: number; runId: string; conversationId: string; data: unknown };
+  let sent: { agent: string; id: string | null; text: string }[];
+  let aborted: string[];
+  let run: Subject<Ev>;
+  let history: unknown;
+
+  const fakeClient = (agents: unknown[]) => ({
+    agents: () => of(agents),
+    conversations: () => of(history ? [{ id: 'c-old' }] : []),
+    agent: (agent: string) => ({
+      conversation: (id?: string) => ({
+        agent,
+        id: id ?? null,
+        send: (text: string): Observable<Ev> => {
+          sent.push({ agent, id: id ?? null, text });
+          return run.asObservable();
+        },
+        history: () => of(history),
+        events: () => run.asObservable(),
+        abort: () => {
+          aborted.push(id ?? '');
+          return of(true);
+        },
+      }),
+    }),
+  });
+
+  type Chat = LambforgeAgentChat & HTMLElement;
+  const mount = async (attrs: Record<string, string>, agents: unknown[]) => {
+    const el = win.document.createElement('lambforge-agent-chat') as unknown as Chat;
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    (el as unknown as { client: unknown }).client = fakeClient(agents);
+    win.document.body.appendChild(el as never);
+    await sleep();
+    return el;
+  };
+  const $ = (el: Chat, sel: string) => el.shadowRoot!.querySelector(sel) as HTMLElement | null;
+  const $$ = (el: Chat, sel: string) => Array.from(el.shadowRoot!.querySelectorAll(sel)) as HTMLElement[];
+  const emit = (e: Partial<Ev> & { type: string }) =>
+    run.next({ seq: 1, runId: 'r', conversationId: 'c1', data: {}, ...e } as Ev);
+
+  beforeEach(() => {
+    sent = [];
+    aborted = [];
+    run = new Subject();
+    history = null;
+    win.document.body.innerHTML = '';
+  });
+
+  const support = { id: 'a1', name: 'Support', welcome: 'Hi! **How** can I help?', suggestions: ['Overdue invoices?'] };
+
+  it('drawer: nothing loads until opened; then the welcome and suggestions', async () => {
+    const el = await mount({}, [support]);
+    assert.equal($(el, '.panel')?.hidden, true);
+    assert.equal($(el, '.title')?.textContent, 'Chat'); // agents not loaded yet
+    const changes: unknown[] = [];
+    el.addEventListener('open-change', (e) => changes.push((e as CustomEvent).detail));
+    $(el, '.launcher')!.click();
+    await sleep();
+    assert.equal($(el, '.panel')?.hidden, false);
+    assert.deepEqual(changes, [{ open: true }]);
+    assert.equal($(el, '.title')?.textContent, 'Support');
+    assert.match(clean($(el, '.welcome')!.innerHTML), /<strong>How<\/strong>/);
+    assert.equal(($(el, '.picker') as HTMLSelectElement).hidden, true);
+    $(el, '.suggestions button')!.click();
+    assert.deepEqual(sent, [{ agent: 'a1', id: null, text: 'Overdue invoices?' }]);
+  });
+
+  it('a run: the visitor bubble, the answer as markdown, an answer event, then idle', async () => {
+    const el = await mount({ mode: 'inline' }, [support]);
+    const answers: unknown[] = [];
+    el.addEventListener('answer', (e) => answers.push((e as CustomEvent).detail));
+    (($(el, 'textarea') as HTMLTextAreaElement).value = 'Which are overdue?');
+    $(el, 'form')!.dispatchEvent(new win.Event('submit', { cancelable: true }) as never);
+    await sleep();
+    assert.equal($(el, '.send')?.textContent?.trim(), 'Stop');
+    assert.equal($(el, '.status')?.textContent, 'Thinking');
+    emit({ type: 'message', data: { id: 'm1', role: 'user', text: 'Which are overdue?' } });
+    emit({ type: 'run-started', seq: 2 });
+    emit({ type: 'message', seq: 3, data: { id: 'm2', role: 'assistant', text: '- INV-1\n- INV-2', toolCalls: [{ name: 'ListInvoices' }] } });
+    emit({ type: 'done', seq: 4 });
+    await sleep();
+    assert.deepEqual($$(el, '.msg').map((m) => m.className), ['msg user', 'msg assistant']);
+    assert.match(clean($(el, '.msg.assistant')!.innerHTML), /<ul> ?<li>INV-1<\/li>/);
+    assert.equal($(el, '.tools')?.textContent, 'Used: ListInvoices');
+    assert.deepEqual(answers, [{ text: '- INV-1\n- INV-2', agent: 'a1', conversationId: 'c1' }]);
+    assert.equal($(el, '.send')?.textContent?.trim(), 'Send');
+    // the next message continues the same conversation
+    (($(el, 'textarea') as HTMLTextAreaElement).value = 'And INV-3?');
+    $(el, 'form')!.dispatchEvent(new win.Event('submit', { cancelable: true }) as never);
+    assert.deepEqual(sent[1], { agent: 'a1', id: 'c1', text: 'And INV-3?' });
+  });
+
+  it('Stop cancels the run and aborts it on the server', async () => {
+    const el = await mount({ mode: 'inline' }, [support]);
+    el.send('long one')([await stateOf(el)]);
+    emit({ type: 'message', data: { id: 'm1', role: 'user', text: 'long one' } });
+    await sleep();
+    $(el, 'form')!.dispatchEvent(new win.Event('submit', { cancelable: true }) as never);
+    await sleep();
+    assert.deepEqual(aborted, ['c1']);
+    assert.equal($(el, '.status')?.textContent, 'Stopped.');
+    emit({ type: 'message', seq: 3, data: { id: 'm2', role: 'assistant', text: 'too late' } });
+    await sleep();
+    assert.equal($$(el, '.msg.assistant').length, 0);
+  });
+
+  it('errors show in the locale and as an error event', async () => {
+    const el = await mount({ mode: 'inline', locale: 'bg' }, [support]);
+    const errors: unknown[] = [];
+    el.addEventListener('error', (e) => errors.push((e as unknown as CustomEvent).detail));
+    el.send('hi')([await stateOf(el)]);
+    emit({ type: 'error', seq: 2, data: { code: 'cap-reached', message: 'cap' } });
+    await sleep();
+    const status = $(el, '.status')!;
+    assert.equal(status.textContent, 'Асистентът не е достъпен в момента - опитайте по-късно.');
+    assert.ok(status.classList.contains('error'));
+    assert.deepEqual(errors, [{ code: 'cap-reached' }]);
+  });
+
+  it('two agents: a picker; the latest conversation is restored', async () => {
+    history = {
+      id: 'c-old',
+      agentId: 'a2',
+      lastSeq: 4,
+      answering: false,
+      messages: [
+        { id: 'm1', role: 'user', text: 'earlier' },
+        { id: 'm2', role: 'assistant', text: 'answer' },
+      ],
+    };
+    const el = await mount({ mode: 'inline', agent: 'Sales' }, [support, { id: 'a2', name: 'Sales' }]);
+    const picker = $(el, '.picker') as HTMLSelectElement;
+    assert.equal(picker.hidden, false);
+    assert.equal(picker.value, 'a2');
+    assert.equal($$(el, '.msg').length, 2);
+    assert.equal($(el, '.title')?.textContent, 'Sales');
+  });
+
+  it('Escape closes the drawer', async () => {
+    const el = await mount({ open: '' }, [support]);
+    $(el, '.panel')!.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }) as never);
+    await sleep();
+    assert.equal(el.hasAttribute('open'), false);
+    assert.equal($(el, '.panel')?.hidden, true);
+  });
+
+  it('without any session source it says so', async () => {
+    const err = console.error;
+    console.error = () => undefined;
+    const el = win.document.createElement('lambforge-agent-chat') as unknown as Chat;
+    el.setAttribute('mode', 'inline');
+    win.document.body.appendChild(el as never);
+    await sleep();
+    console.error = err;
+    assert.equal($(el, '.status')?.textContent, 'This chat is not allowed here.');
+  });
+
+  /** the state the view rendered last (what a Reader receives) */
+  async function stateOf(el: Chat) {
+    const store = (el as unknown as { store: { state$: Observable<ChatState> } }).store;
+    return new Promise<ChatState>((resolve) => store.state$.pipe(take(1)).subscribe(resolve));
+  }
+});
+
+describe('strings', () => {
+  it('language from bg-BG, overrides merge', () => {
+    const s = stringsFor('bg-BG', { send: 'Давай', errors: { network: 'Офлайн' } as never });
+    assert.equal(s.send, 'Давай');
+    assert.equal(s.errors.network, 'Офлайн');
+    assert.equal(s.errors.internal, 'Нещо се обърка - опитайте отново.');
+    assert.equal(stringsFor('xx').send, 'Send');
+  });
+});
