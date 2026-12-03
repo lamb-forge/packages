@@ -1,6 +1,6 @@
 # @lambforge/agents (embedded agents SDK)
 
-Status: built 2026-12-03, not released. Lambforge plan 51 phase 2
+Status: released 0.0.2 (npm) 2026-12-03. Lambforge plan 51 phase 2
 (graphql-server `docs/plans/51-embeddable-agents.md` §9; the API it calls:
 graphql-server `docs/features/embeddable-agents.md`).
 
