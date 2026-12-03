@@ -14,6 +14,17 @@ The gql-fission / legends stack (owner's choice 2026-12-03):
   only dispatch. The JSDoc carries `@customElement lambforge-agent-chat`
   + `@attr/@prop/@fires/@slot/@csspart/@cssprop` (IDE autocompletion);
   `HTMLElementTagNameMap` types `createElement`.
+- **Public types are hand-written** (`types/index.d.ts`, package `types`;
+  no emitted declarations since 0.0.4): the element, `ChatStrings`,
+  `stringsFor`, `LOCALES`, `turnstileToken`, `HOSTED_TURNSTILE_URL`, the
+  `AgentChatEventMap` (typed `addEventListener('answer' | 'error' |
+  'open-change')`) and `HTMLElementTagNameMap`. They import only
+  `@lambforge/agents`. Emitted `.d.ts` files referenced the bundled
+  `@rxdi/redux-store`, `ts-action` and `@rxdi/lit-html`, which consumers do
+  not install - type errors without `skipLibCheck`. `npm run lint` compiles
+  `test/public-types.check.ts`, which fails when the element and the
+  public types drift apart (renamed / retyped member). Store internals and
+  `renderMarkdown` are still in the JS, but not part of the typed API.
 - **One `@rxdi/redux-store` store per element** (`src/store/`, like legends'
   AdminStore, but not a DI singleton - a page may hold several chats; no
   `@rxdi/core` in a script-tag bundle). `ts-action` creators, a pure

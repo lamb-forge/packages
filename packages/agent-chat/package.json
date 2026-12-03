@@ -1,16 +1,16 @@
 {
   "name": "@lambforge/agent-chat",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "<lambforge-agent-chat>: a chat with your Lambforge agent on any site - one script tag or a web component (@rhtml/component + @rxdi/redux-store)",
   "license": "MIT",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
-  "types": "dist/index.d.ts",
+  "types": "types/index.d.ts",
   "unpkg": "dist/agent-chat.js",
   "jsdelivr": "dist/agent-chat.js",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
+      "types": "./types/index.d.ts",
       "import": "./dist/index.mjs",
       "require": "./dist/index.cjs"
     },
@@ -19,6 +19,7 @@
   "sideEffects": true,
   "files": [
     "dist",
+    "types",
     "README.md"
   ],
   "repository": {
@@ -38,7 +39,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "rm -rf dist && node scripts/build.mjs && tsc -p tsconfig.build.json",
+    "build": "rm -rf dist && node scripts/build.mjs",
     "lint": "tsc --noEmit -p tsconfig.json",
     "test": "node scripts/test.mjs"
   },
