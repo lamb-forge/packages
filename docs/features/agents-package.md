@@ -1,0 +1,34 @@
+# @lambforge/agents (embedded agents SDK)
+
+Status: built 2026-12-03, not released. Lambforge plan 51 phase 2
+(graphql-server `docs/plans/51-embeddable-agents.md` §9; the API it calls:
+graphql-server `docs/features/embeddable-agents.md`).
+
+## Pieces
+
+| Piece | Where |
+|---|---|
+| `Lambforge` (server, secret `lfk_` key, refuses a browser): `agents.list/get/create/update/delete/embed`, `sessions.create` | `src/lambforge.ts` |
+| `AgentClient` (browser or Node): one session source - `getToken`, `exchange` (identity provider) or `anonymous` (publishable key + Turnstile, device id in localStorage); renews 60 s before expiry and once on `session-expired` / `unauthorized` | `src/client.ts` |
+| `AgentConversation`: `send(text, {credential})` = that run's events (from the visitor message, `seq - 1`, to its `done` / `error`), `events(afterSeq?)`, `history()`, `abort()` | `src/client.ts` |
+| Event stream: ordered by `seq`, duplicates dropped, gaps filled with `agentConversationEvents(afterSeq)`; catch-up after every subscription start; reconnect with backoff (1 s .. 15 s, jitter); polling without a WebSocket | `AgentClient.events` |
+| WebSocket: hand-written, both protocols. Offers `['graphql-ws', 'graphql-transport-ws']` - legacy FIRST: the current server (ws default handleProtocols + subscriptions-transport-ws) takes the first and closes 1002 on anything else (probed 2026-12-03). Follows the server's choice, so plan 53 (graphql-ws) needs no change here | `src/ws.ts` |
+| HTTP: `POST <url>/graphql`, the token RAW in `authorization` (never `Bearer `) | `src/http.ts` |
+| Operations in one place | `src/documents.ts` |
+| `verifyAgentAssertion` (`@lambforge/agents/node`, node:crypto only): ES256 against `<url>/agents/jwks.json` (10 min cache, refetch on an unknown kid), `iss lambforge`, `typ agent-assertion`, `exp`/`nbf` with 30 s skew, `pid`, optional `aud` | `src/node.ts` |
+| Errors: `LambforgeError.code` from the server's message prefixes | `src/errors.ts` |
+
+## Test
+
+`npm test -w @lambforge/agents` (node:test via tsx): 22 tests - key and
+browser refusal, raw key, session cache / renewal, exchange, anonymous,
+both WebSocket protocols, gap filling, reconnect, polling, assertion
+verification (good + 8 refusals).
+
+## Debug
+
+- `connection closed (1002)` on every connect = the client offered a
+  protocol the server does not speak first (see the WebSocket row).
+- `unauthorized` from `events` right after connect = the session was
+  refused at `connection_init` (`connection_error session-expired`); the
+  client renews once, then errors.

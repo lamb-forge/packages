@@ -1,0 +1,46 @@
+{
+  "name": "@lambforge/agents",
+  "version": "0.0.2",
+  "description": "Put your Lambforge agents on your own site or API: agent and session management with a key, visitor chat with live events (browser and Node)",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lamb-forge/packages.git",
+    "directory": "packages/agents"
+  },
+  "homepage": "https://lambforge.com/docs",
+  "keywords": [
+    "lambforge",
+    "ai-agent",
+    "chat",
+    "mcp",
+    "embed"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "rxjs": "^7.8.2"
+  }
+}

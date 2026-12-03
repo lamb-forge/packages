@@ -11,6 +11,11 @@ version for all packages). Node >= 20, TypeScript, RxJS.
   contract (`HealthRegistryLike`, `WorkCounterLike`) only backwards
   compatibly: a lambda's copy may be older or newer than the runtime's.
 
+- `packages/agents` - `@lambforge/agents`: embedded agents SDK (plan 51
+  of graphql-server). Isomorphic main entry (no node: imports - it runs in
+  browsers); Node-only code goes to `src/node.ts` (`@lambforge/agents/node`).
+  Keep `src/documents.ts` in sync with graphql-server's agent-embed schema.
+
 Rules:
 - RxJS for async flows; Promises only at a boundary.
 - Every change ships with a changelog fragment
