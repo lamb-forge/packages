@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
 import { render } from '@rxdi/lit-html';
-import { Observable, of, Subject } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { take } from 'rxjs/operators';
 
 import { ChatState, LambforgeAgentChat, renderMarkdown, stringsFor } from '../src/index';
@@ -53,6 +53,8 @@ describe('<lambforge-agent-chat>', () => {
   type Ev = { type: string; seq: number; runId: string; conversationId: string; data: unknown };
   let sent: { agent: string; id: string | null; text: string; attachments?: unknown[] }[];
   let aborted: string[];
+  let rated: unknown[][];
+  let refuseRating: boolean;
   let run: Subject<Ev>;
   let history: unknown;
 
@@ -72,6 +74,10 @@ describe('<lambforge-agent-chat>', () => {
         abort: () => {
           aborted.push(id ?? '');
           return of(true);
+        },
+        rate: (...args: unknown[]) => {
+          rated.push([id, ...args]);
+          return refuseRating ? throwError(() => new Error('nope')) : of(true);
         },
       }),
     }),
@@ -94,6 +100,8 @@ describe('<lambforge-agent-chat>', () => {
   beforeEach(() => {
     sent = [];
     aborted = [];
+    rated = [];
+    refuseRating = false;
     run = new Subject();
     history = null;
     win.document.body.innerHTML = '';
@@ -169,6 +177,51 @@ describe('<lambforge-agent-chat>', () => {
     );
     assert.equal($$(el, '.file').length, 0);
     assert.equal($(el, '.msg.user .msg-file')?.textContent, 'receipt.png');
+  });
+
+  it('thumbs: rate an answer, a thumbs down asks what was wrong, a refusal puts it back', async () => {
+    const el = await mount({ mode: 'inline' }, [support]);
+    (($(el, 'textarea') as HTMLTextAreaElement).value = 'Total?');
+    $(el, 'form')!.dispatchEvent(new win.Event('submit', { cancelable: true }) as never);
+    await sleep();
+    // nothing to rate while the visitor's own bubble is local
+    assert.equal($$(el, '.thumb').length, 0);
+    emit({ type: 'message', data: { id: 'm1', role: 'user', text: 'Total?' } });
+    emit({ type: 'message', seq: 2, data: { id: 'm2', role: 'assistant', text: '42' } });
+    emit({ type: 'done', seq: 3 });
+    await sleep();
+    assert.equal($$(el, '.thumb').length, 2);
+
+    $(el, '.thumb')!.click(); // up
+    await sleep();
+    assert.deepEqual(rated[0], ['c1', 'm2', 'up', undefined]);
+    assert.equal($(el, '.thumb')!.getAttribute('aria-pressed'), 'true');
+    assert.equal($(el, '.thanks')?.textContent, 'Thanks for the feedback');
+
+    $$(el, '.thumb')[1].click(); // down: the box opens
+    await sleep();
+    assert.deepEqual(rated[1], ['c1', 'm2', 'down', undefined]);
+    const box = $(el, '.comment')!;
+    (box.querySelector('input') as HTMLInputElement).value = 'it is 41';
+    box.dispatchEvent(new win.Event('submit', { cancelable: true }) as never);
+    await sleep();
+    assert.deepEqual(rated[2], ['c1', 'm2', 'down', 'it is 41']);
+    assert.equal($(el, '.comment'), null);
+
+    refuseRating = true;
+    $$(el, '.thumb')[1].click(); // the same thumb again clears - refused, so it stays down
+    await sleep();
+    assert.deepEqual(rated[3], ['c1', 'm2', null, undefined]);
+    assert.equal($$(el, '.thumb')[1].getAttribute('aria-pressed'), 'true');
+  });
+
+  it('thumbs: none when the agent does not take ratings', async () => {
+    const el = await mount({ mode: 'inline' }, [{ ...support, allowFeedback: false }]);
+    (($(el, 'textarea') as HTMLTextAreaElement).value = 'Hi');
+    $(el, 'form')!.dispatchEvent(new win.Event('submit', { cancelable: true }) as never);
+    emit({ type: 'message', seq: 2, data: { id: 'm2', role: 'assistant', text: 'Hello' } });
+    await sleep();
+    assert.equal($$(el, '.thumb').length, 0);
   });
 
   it('Stop cancels the run and aborts it on the server', async () => {

@@ -24,6 +24,8 @@ import {
   historyLoaded,
   newConversation,
   pickAgent,
+  rate,
+  rateFailed,
   resume,
   runEnded,
   sendMessage,
@@ -176,6 +178,23 @@ export class ChatEffects {
           ignoreElements(),
           catchError(() => EMPTY),
         );
+      }),
+    ),
+  );
+
+  /** Send a rating; a refusal puts the earlier one back. */
+  rate$ = createEffect<ChatState, ChatAction>()((action$: Action$) =>
+    action$.pipe(
+      ofType(rate),
+      mergeMap(({ payload }) => {
+        const { agentId, conversationId, messageId, rating, comment, previous } = payload;
+        if (!this.ctx.client) return EMPTY;
+        return this.conversation(agentId, conversationId)
+          .rate(messageId, rating, comment)
+          .pipe(
+            ignoreElements(),
+            catchError(() => of(rateFailed({ messageId, previous }))),
+          );
       }),
     ),
   );

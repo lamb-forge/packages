@@ -60,3 +60,14 @@ explicit `send(text, { credential })` wins.
   `fetch` option). Server side: graphql-server
   docs/features/chat-attachments.md.
 
+## Ratings (0.0.7, plan 51 §15 #7)
+
+- `AgentConversation.rate(messageId, rating, comment?)` ->
+  `rateAgentMessage`; `rating` `'up'` / `'down'` / `null` (clear), the
+  comment is sent only with `'down'`. Errors as usual (`bad-request` before
+  a conversation exists).
+- Types: `FeedbackRating`, `MessageFeedback`, `AgentMessage.feedback`,
+  `EmbedAgent.allowFeedback`, `AgentEmbedSettings.allowFeedback`. The
+  documents ask for these fields, so this version needs the API with
+  ratings.
+- Test: `test/agents.test.ts` "feedback ...".

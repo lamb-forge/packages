@@ -107,3 +107,18 @@ token-url failure).
   parts `attach`, `files`, `file`.
 - Tests: `reducer.test.ts` "files: ..." and `chat.test.ts` "files: ...".
 
+
+## Ratings (0.0.8, plan 51 §15 #7)
+
+- Store: `ChatMessage.feedback` (`up` / `down` / null, from the stored
+  message's `feedback.rating`), `ChatState.commentFor` (the answer whose
+  "what was wrong" box is open). `rate` sets the rating at once and opens
+  the box on a fresh thumbs down; `rateFailed` puts the earlier rating back;
+  `closeComment`. Effect `rate$` calls `conversation.rate(...)`.
+- Element: two thumbs under every stored answer of a conversation (not on
+  `local:` bubbles), hidden when the agent's `allowFeedback` is false; the
+  same thumb again clears; `aria-pressed` on the chosen one and a short
+  thanks. Strings `helpful`, `notHelpful`, `whatWentWrong`, `sendFeedback`,
+  `skipFeedback`, `thanks` (en, bg); parts `rate`, `thumb-up`,
+  `thumb-down`, `feedback-comment`.
+- Tests: `chat.test.ts` "thumbs: ...".

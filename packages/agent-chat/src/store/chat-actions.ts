@@ -3,6 +3,7 @@ import type {
   AgentEvent,
   ConversationDetail,
   EmbedAgent,
+  FeedbackRating,
 } from '@lambforge/agents';
 import { action, payload } from 'ts-action';
 
@@ -50,6 +51,26 @@ export const runEnded = action('[chat] run ended');
 /** Stop the answer in progress (the abort effect tells the server). */
 export const stop = action('[chat] stop', payload<RunTarget>());
 
+// --- feedback (plan 51 §15 #7) ---
+export interface RateTarget {
+  agentId: string;
+  conversationId: string;
+  messageId: string;
+  /** null = clear */
+  rating: FeedbackRating | null;
+  comment?: string;
+  /** the rating before, put back if the server refuses */
+  previous: FeedbackRating | null;
+}
+/** The visitor rates an answer (shown at once; the rate effect sends it). */
+export const rate = action('[chat] rate', payload<RateTarget>());
+export const rateFailed = action(
+  '[chat] rate failed',
+  payload<{ messageId: string; previous: FeedbackRating | null }>(),
+);
+/** Close the "what was wrong" box without a comment. */
+export const closeComment = action('[chat] close comment');
+
 export type ChatAction = ReturnType<
   | typeof shown
   | typeof connecting
@@ -66,4 +87,7 @@ export type ChatAction = ReturnType<
   | typeof agentEvent
   | typeof runEnded
   | typeof stop
+  | typeof rate
+  | typeof rateFailed
+  | typeof closeComment
 >;

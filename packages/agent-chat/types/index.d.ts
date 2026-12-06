@@ -29,6 +29,14 @@ export interface ChatStrings {
   removeFile: string;
   /** sent as the message when the visitor sends files without text */
   filesOnly: string;
+  /** thumbs on an answer (agents that take ratings) */
+  helpful: string;
+  notHelpful: string;
+  /** the box after a thumbs down */
+  whatWentWrong: string;
+  sendFeedback: string;
+  skipFeedback: string;
+  thanks: string;
   errors: Record<AgentErrorCode | 'default', string>;
 }
 
