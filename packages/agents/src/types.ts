@@ -77,9 +77,16 @@ export interface MessageFeedback {
   comment?: string | null;
 }
 
+/**
+ * `chat` = the visitor's own chat (what a widget resumes); `task` = started
+ * by your page code (e.g. "read this document"), never shown in the chat.
+ */
+export type ConversationKind = 'chat' | 'task';
+
 export interface ConversationSummary {
   id: string;
   agentId: string;
+  kind?: ConversationKind | null;
   title?: string | null;
   messageCount?: number | null;
   /** pass to `events(afterSeq)` to resume */
@@ -114,7 +121,13 @@ export type AgentEvent =
    * (tools ran in between). Live only - never stored, never in catch-up,
    * `seq` is 0. The `message` event that follows is the answer.
    */
-  | (EventBase & { type: 'delta'; data: { segment: number; text: string } });
+  | (EventBase & { type: 'delta'; data: { segment: number; text: string } })
+  /**
+   * The agent started a tool call (step 1, 2, ...): show progress under
+   * "thinking". `tool` is the tool's name only when the agent shows tool
+   * details, else null. Live only like `delta` (seq 0, no catch-up).
+   */
+  | (EventBase & { type: 'step'; data: { step: number; tool: string | null } });
 
 export interface SentMessage {
   conversationId: string;
@@ -138,6 +151,11 @@ export interface AgentEmbedSettings {
   allowAttachments?: boolean;
   /** visitors may rate answers; default on */
   allowFeedback?: boolean;
+  /** tool calls for one answer (empty = 12, at most 50); then it answers
+      with what it has */
+  maxToolCalls?: number;
+  /** seconds for one answer (empty = 120, 15-300); then error `timeout` */
+  runTimeoutSeconds?: number;
   retentionDays?: number;
 }
 

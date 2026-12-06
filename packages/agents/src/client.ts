@@ -36,6 +36,7 @@ import {
   AttachmentInput,
   AttachmentUpload,
   ConversationDetail,
+  ConversationKind,
   ConversationSummary,
   EmbedAgent,
   FeedbackRating,
@@ -256,21 +257,40 @@ export class AgentClient {
     return this.call$<EmbedAgent[]>(DOCS.sessionAgents, {}, 'sessionAgents');
   }
 
-  /** The visitor's conversations (newest first), optionally of one agent. */
-  conversations(agent?: string): Observable<ConversationSummary[]> {
+  /**
+   * The visitor's conversations (newest first), optionally of one agent.
+   * `kind`: `chat` (default - what a chat widget resumes), `task` (started
+   * by your page code) or `all`.
+   */
+  conversations(
+    agent?: string,
+    kind?: ConversationKind | 'all',
+  ): Observable<ConversationSummary[]> {
     return this.call$<ConversationSummary[]>(
       DOCS.conversations,
-      { agent },
+      { agent, ...(kind ? { kind } : {}) },
       'agentConversations',
     );
   }
 
-  /** A chat with one agent (id or name); `conversationId` continues one. */
+  /**
+   * A chat with one agent (id or name). `conversation(id)` continues one;
+   * `conversation({ kind: 'task' })` starts one your page code owns (e.g.
+   * "read this document") that the chat widget never resumes.
+   */
   agent(agent: string) {
     return {
-      conversation: (conversationId?: string) =>
-        new AgentConversation(this, agent, conversationId ?? null),
-      conversations: () => this.conversations(agent),
+      conversation: (
+        idOrOptions?: string | { id?: string; kind?: ConversationKind },
+      ) => {
+        const o =
+          typeof idOrOptions === 'string'
+            ? { id: idOrOptions }
+            : (idOrOptions ?? {});
+        return new AgentConversation(this, agent, o.id ?? null, o.kind);
+      },
+      conversations: (kind?: ConversationKind | 'all') =>
+        this.conversations(agent, kind),
     };
   }
 
@@ -300,8 +320,8 @@ export class AgentClient {
       };
       const accept = (e: AgentEvent) => {
         if (!e) return;
-        // live answer text: no seq, not stored - passed straight through
-        if (e.type === 'delta') {
+        // live answer text and progress: no seq, not stored - passed through
+        if (e.type === 'delta' || e.type === 'step') {
           subscriber.next(e);
           return;
         }
@@ -420,6 +440,8 @@ export class AgentConversation {
     readonly agent: string,
     /** null until the first message creates it */
     public id: string | null,
+    /** a NEW conversation's kind (sent with its first message) */
+    readonly kind?: ConversationKind,
   ) {}
 
   /**
@@ -469,6 +491,7 @@ export class AgentConversation {
               text,
               credential,
               ...(attachments.length ? { attachments } : {}),
+              ...(!this.id && this.kind ? { kind: this.kind } : {}),
             },
             'sendAgentMessage',
           ),

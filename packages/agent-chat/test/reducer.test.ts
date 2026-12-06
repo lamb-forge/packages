@@ -152,4 +152,23 @@ describe('chatReducer', () => {
     // another agent starts without the picked files
     assert.deepEqual(run(...open, addFiles(files), pickAgent('a2')).files, []);
   });
+
+  it('step events say what the agent checks under "thinking"; a name only when given', () => {
+    const base = [
+      agentsLoaded({ agents: [{ id: 'a1', name: 'Support' }], agentId: 'a1' }),
+      sendMessage({ agentId: 'a1', conversationId: null, text: 'hi' }),
+    ];
+    const generic = run(...base, ev({ type: 'step', seq: 0, data: { step: 1, tool: null } } as never));
+    assert.deepEqual(generic.notice, { kind: 'busy', what: 'thinking', step: { n: 1, tool: null } });
+    const named = run(
+      ...base,
+      ev({ type: 'step', seq: 0, data: { step: 2, tool: 'ListInvoices' } } as never),
+      // a late, earlier step never goes back
+      ev({ type: 'step', seq: 0, data: { step: 1, tool: 'Old' } } as never),
+    );
+    assert.deepEqual(named.notice, { kind: 'busy', what: 'thinking', step: { n: 2, tool: 'ListInvoices' } });
+    // not answering: ignored
+    const idle = run(ev({ type: 'step', seq: 0, data: { step: 1, tool: 'X' } } as never));
+    assert.equal(idle.notice, null);
+  });
 });

@@ -6,6 +6,8 @@ export type AgentErrorCode =
   | 'session-expired'
   | 'credential-expired'
   | 'aborted'
+  /** the answer took longer than the agent's runTimeoutSeconds */
+  | 'timeout'
   | 'internal'
   | 'unauthorized'
   | 'bad-request'
@@ -26,6 +28,7 @@ const SERVER_CODES: AgentErrorCode[] = [
   'session-expired',
   'credential-expired',
   'aborted',
+  'timeout',
   'internal',
   'attachments-off',
   'attachments-unsupported',

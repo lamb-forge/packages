@@ -1,12 +1,12 @@
 /** The GraphQL operations this package sends (one place to keep in sync). */
 
 const AGENT = `id name type description instructions tools isActive modelName mcpLambdaId mcpLambdaName createdAt updatedAt
-  embed { published identity allowedOrigins welcome suggestions showToolDetails maxMessagesPerConversation maxMessageLength allowAttachments allowFeedback retentionDays publishedAt }`;
+  embed { published identity allowedOrigins welcome suggestions showToolDetails maxMessagesPerConversation maxMessageLength allowAttachments allowFeedback maxToolCalls runTimeoutSeconds retentionDays publishedAt }`;
 const EMBED_AGENT =
   'id name description welcome suggestions allowAttachments allowFeedback';
 const SESSION = `token expiresAt agents { ${EMBED_AGENT} }`;
 const SUMMARY =
-  'id agentId title messageCount lastSeq answering lastMessageAt createdAt';
+  'id agentId kind title messageCount lastSeq answering lastMessageAt createdAt';
 const MESSAGE =
   'id role text attachments { id name mimeType size } toolCalls { name status } feedback { rating comment } createdAt';
 const EVENT = 'conversationId seq type runId data createdAt';
@@ -28,10 +28,10 @@ export const DOCS = {
   exchangeSession: `mutation ($projectId: String!, $token: String!, $agents: [String]) { exchangeAgentSession(projectId: $projectId, token: $token, agents: $agents) { ${SESSION} } }`,
   anonymousSession: `mutation ($deviceId: String!, $turnstileToken: String!, $agents: [String]) { createAnonymousAgentSession(deviceId: $deviceId, turnstileToken: $turnstileToken, agents: $agents) { ${SESSION} } }`,
   sessionAgents: `query { sessionAgents { ${EMBED_AGENT} } }`,
-  conversations: `query ($agent: String) { agentConversations(agent: $agent) { ${SUMMARY} } }`,
+  conversations: `query ($agent: String, $kind: String) { agentConversations(agent: $agent, kind: $kind) { ${SUMMARY} } }`,
   conversation: `query ($id: String!) { agentConversation(id: $id) { ${SUMMARY} messages { ${MESSAGE} } } }`,
   events: `query ($conversationId: String!, $afterSeq: Int) { agentConversationEvents(conversationId: $conversationId, afterSeq: $afterSeq) { ${EVENT} } }`,
-  send: `mutation ($agent: String!, $conversationId: String, $text: String!, $credential: String, $attachments: [String!]) { sendAgentMessage(agent: $agent, conversationId: $conversationId, text: $text, credential: $credential, attachments: $attachments) { conversationId runId seq } }`,
+  send: `mutation ($agent: String!, $conversationId: String, $text: String!, $credential: String, $attachments: [String!], $kind: String) { sendAgentMessage(agent: $agent, conversationId: $conversationId, text: $text, credential: $credential, attachments: $attachments, kind: $kind) { conversationId runId seq } }`,
   uploadAttachment: `mutation ($agent: String!, $name: String!, $mimeType: String!, $size: Int!) { createAgentAttachmentUpload(agent: $agent, name: $name, mimeType: $mimeType, size: $size) { id uploadUrl method contentType expiresAt maxBytes } }`,
   rate: `mutation ($conversationId: String!, $messageId: String!, $rating: String, $comment: String) { rateAgentMessage(conversationId: $conversationId, messageId: $messageId, rating: $rating, comment: $comment) }`,
   abort: `mutation ($conversationId: String!) { abortAgentRun(conversationId: $conversationId) }`,

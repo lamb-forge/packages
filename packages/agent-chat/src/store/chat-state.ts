@@ -13,7 +13,13 @@ export interface ChatMessage {
 }
 
 export type Notice =
-  | { kind: 'busy'; what: 'connecting' | 'thinking' | 'verifying' }
+  | {
+      kind: 'busy';
+      what: 'connecting' | 'thinking' | 'verifying';
+      /** the last tool call the run started (step events); tool null =
+          the agent does not show tool names */
+      step?: { n: number; tool: string | null };
+    }
   | { kind: 'error'; code: AgentErrorCode | string }
   | { kind: 'info'; what: 'stopped' };
 

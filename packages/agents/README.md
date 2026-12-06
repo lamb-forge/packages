@@ -63,6 +63,31 @@ conversation.send('How many open tasks do I have?').subscribe((e) => {
 });
 ```
 
+While the agent runs tools, `step` events (also live only, `seq` 0) say it
+is working: `data.step` counts the tool calls, `data.tool` is the tool's
+name only when the owner turned on **Embed -> Show visitors which tools the
+agent calls**, else `null` - show a generic "checking..." then. One answer
+has a budget the owner sets in Embed: `maxToolCalls` (default 12) and
+`runTimeoutSeconds` (default 120). Past the calls, or late in the time, the
+agent answers with what it has; at the end the run fails with `timeout`.
+
+```ts
+conversation.send('What do I owe this quarter?').subscribe((e) => {
+  if (e.type === 'step') showProgress(e.data.tool ?? 'Checking the data');
+});
+```
+
+**Work your page starts (not the visitor's chat).** A conversation your own
+code runs - "read this uploaded document", "summarise this invoice" - is a
+`task`: the chat widget never resumes it and `conversations()` leaves it
+out unless you ask for `'task'` or `'all'`.
+
+```ts
+const task = client.agent('Accountant').conversation({ kind: 'task' });
+task.send('Read the invoice', { attachments: [file] }).subscribe(...);
+client.agent('Accountant').conversations('task'); // only these
+```
+
 Other ways to get a session:
 
 ```ts
@@ -181,7 +206,7 @@ same with a CI/CD token that has `knowledge:write`.
 
 Failures are `LambforgeError` with a `code`: `limit-reached`,
 `cap-reached`, `agent-unavailable`, `session-expired`,
-`credential-expired`, `aborted`, `internal`, `unauthorized`,
+`credential-expired`, `aborted`, `timeout`, `internal`, `unauthorized`,
 `bad-request`, `network`, and for files `attachments-off`,
 `attachments-unsupported`, `attachment-invalid`, `attachment-too-large`,
 `attachment-limit`, `attachment-missing`, `attachment-not-uploaded`. A refused session is renewed once

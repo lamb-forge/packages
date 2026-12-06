@@ -18,6 +18,10 @@ export interface ChatStrings {
   send: string;
   stop: string;
   thinking: string;
+  /** under "thinking" while the agent runs tools it does not name */
+  checking: string;
+  /** before the tool's name, when the agent shows tool details */
+  lookingAt: string;
   connecting: string;
   pickAgent: string;
   usedTools: string;

@@ -76,6 +76,13 @@ the `launcher` slot replaces the button's icon. Editors that read
 `@customElement` JSDoc (web-component-analyzer, lit-plugin) autocomplete
 all of them.
 
+Progress: while the agent runs tools, "Thinking" gets a second part -
+"Checking the data", or "Looking at: List invoices" when the owner turned
+on **Embed -> Show visitors which tools the agent calls** (only the tool's
+name, never what it sent or got). Texts: `.strings.checking`,
+`.strings.lookingAt`. A run over the agent's time ends with the `timeout`
+error text.
+
 Ratings: every answer gets a thumbs up / down (the same thumb again takes
 it back). A thumbs down opens a short optional "what was wrong" box. The
 owner reads them in Conversations and Usage, and can switch them off in
