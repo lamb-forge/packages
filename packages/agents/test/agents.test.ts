@@ -445,3 +445,26 @@ describe('feedback (plan 51 §15 #7)', () => {
     await assert.rejects(firstValueFrom(client.agent('Support').conversation().rate('m1', 'up')), /send a message first/);
   });
 });
+
+describe('embeddings (server, secret key)', () => {
+  it('sends the project, texts and only the options given; returns the vectors', async () => {
+    const { fetch, calls } = fakeFetch(() => ({
+      data: { createEmbeddings: { model: 'qwen/qwen3-embedding-8b', dimensions: 2, vectors: [[0.6, 0.8]], tokens: 3 } },
+    }));
+    const lf = new Lambforge({ apiKey: 'lfk_x', projectId: 'p1', fetch });
+    const r = await lastValueFrom(lf.embeddings.create(['VAT rate?'], { kind: 'query' }));
+    assert.equal(op(calls[0].query), 'createEmbeddings');
+    assert.deepEqual(calls[0].variables, { projectId: 'p1', input: ['VAT rate?'], kind: 'query' });
+    assert.deepEqual(r.vectors, [[0.6, 0.8]]);
+    assert.equal(r.model, 'qwen/qwen3-embedding-8b');
+  });
+
+  it('plan without embeddings: the code embeddings-off', async () => {
+    const { fetch } = fakeFetch(() => ({
+      errors: [{ message: 'embeddings-off: the embeddings API is not part of this project plan' }],
+    }));
+    const lf = new Lambforge({ apiKey: 'lfk_x', projectId: 'p1', fetch });
+    await assert.rejects(lastValueFrom(lf.embeddings.create(['a'])), (e: { code?: string }) => e.code === 'embeddings-off');
+  });
+});
+

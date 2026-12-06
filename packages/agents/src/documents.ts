@@ -35,6 +35,7 @@ export const DOCS = {
   uploadAttachment: `mutation ($agent: String!, $name: String!, $mimeType: String!, $size: Int!) { createAgentAttachmentUpload(agent: $agent, name: $name, mimeType: $mimeType, size: $size) { id uploadUrl method contentType expiresAt maxBytes } }`,
   rate: `mutation ($conversationId: String!, $messageId: String!, $rating: String, $comment: String) { rateAgentMessage(conversationId: $conversationId, messageId: $messageId, rating: $rating, comment: $comment) }`,
   abort: `mutation ($conversationId: String!) { abortAgentRun(conversationId: $conversationId) }`,
+  createEmbeddings: `mutation ($projectId: String!, $input: [String!]!, $kind: String, $model: String, $dimensions: Int, $instruction: String) { createEmbeddings(projectId: $projectId, input: $input, kind: $kind, model: $model, dimensions: $dimensions, instruction: $instruction) { model dimensions vectors tokens } }`,
   liveEvents: `subscription ($conversationId: String!) { agentEvents(conversationId: $conversationId) { ${EVENT} } }`,
   // skills and knowledge (plan 52 S3): a secret key with skills:manage / knowledge:manage
   skills: `query ($projectId: String!) { projectSkills(projectId: $projectId) { ${SKILL} } }`,

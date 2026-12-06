@@ -202,11 +202,42 @@ await lastValueFrom(lf.knowledge.search('hotel VAT', ['vat-rules-bg']));
 From files in CI, `gcli agent:knowledge:push <collection> ./docs` does the
 same with a CI/CD token that has `knowledge:write`.
 
+## Embeddings for your own vector store (server, secret key)
+
+Keep your own knowledge graph (for example the FalkorDB plugin in your
+project) without an embedding provider of your own: Lambforge turns texts
+into vectors and bills the tokens as the project's AI usage (an
+"Embeddings" line on the invoice, its price in your plan). The key needs the
+scope `embeddings:create`; the plan needs the Embeddings API.
+
+```ts
+const lf = new Lambforge({ apiKey: process.env.LAMBFORGE_KEY!, projectId });
+
+// store: documents (no instruction)
+lf.embeddings.create(chunks.map((c) => c.text)).subscribe(({ model, vectors }) =>
+  saveVectors(chunks, vectors, model),
+);
+
+// search: a query (an instruction in front, yours or a neutral one)
+lf.embeddings
+  .create([question], { kind: 'query', instruction: 'Find the law article that answers it' })
+  .subscribe(({ vectors: [v] }) => searchVectors(v));
+```
+
+- `model` defaults to `qwen/qwen3-embedding-8b` and that default never
+  changes; the answer names the model - store it, and embed queries with the
+  same one (vectors of different models never match). `qwen/qwen3-embedding-4b`
+  is the other choice.
+- `dimensions`: default 1024, up to the model's size (cut and re-normalised).
+- Limits: 100 texts a call, 8 KB each, and the plan's tokens a month
+  (`embeddings-cap-reached`); a plan without it answers `embeddings-off`.
+
 ## Errors
 
 Failures are `LambforgeError` with a `code`: `limit-reached`,
 `cap-reached`, `agent-unavailable`, `session-expired`,
 `credential-expired`, `aborted`, `timeout`, `internal`, `unauthorized`,
+`embeddings-off`, `embeddings-cap-reached`,
 `bad-request`, `network`, and for files `attachments-off`,
 `attachments-unsupported`, `attachment-invalid`, `attachment-too-large`,
 `attachment-limit`, `attachment-missing`, `attachment-not-uploaded`. A refused session is renewed once

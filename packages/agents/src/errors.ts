@@ -8,6 +8,10 @@ export type AgentErrorCode =
   | 'aborted'
   /** the answer took longer than the agent's runTimeoutSeconds */
   | 'timeout'
+  /** the project's plan has no Embeddings API */
+  | 'embeddings-off'
+  /** the month's embedding tokens are used up */
+  | 'embeddings-cap-reached'
   | 'internal'
   | 'unauthorized'
   | 'bad-request'
@@ -22,6 +26,8 @@ export type AgentErrorCode =
   | 'attachment-not-uploaded';
 
 const SERVER_CODES: AgentErrorCode[] = [
+  'embeddings-off',
+  'embeddings-cap-reached',
   'limit-reached',
   'cap-reached',
   'agent-unavailable',

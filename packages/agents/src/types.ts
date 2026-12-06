@@ -299,3 +299,25 @@ export interface KnowledgeSyncResult {
   /** same text: not re-embedded, no cost */
   unchanged: number;
 }
+
+/** `lf.embeddings.create` options (all optional). */
+export interface EmbeddingOptions {
+  /** `document` (default: something you store) or `query` (a search) */
+  kind?: 'document' | 'query';
+  /** `qwen/qwen3-embedding-8b` (default, never changes) or `qwen/qwen3-embedding-4b` */
+  model?: string;
+  /** vector size, default 1024 */
+  dimensions?: number;
+  /** `query` only: what the search is for (a neutral default) */
+  instruction?: string;
+}
+
+export interface EmbeddingsResult {
+  /** store it with the vectors and pass it again */
+  model: string;
+  dimensions: number;
+  /** one per text, in order */
+  vectors: number[][];
+  /** billed as the project's AI usage */
+  tokens: number;
+}
