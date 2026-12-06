@@ -10,6 +10,10 @@ export interface ChatStrings {
   send: string;
   stop: string;
   thinking: string;
+  /** under "thinking" while the agent runs tools it does not name */
+  checking: string;
+  /** before the tool's name, when the agent shows tool details */
+  lookingAt: string;
   connecting: string;
   pickAgent: string;
   usedTools: string;
@@ -41,6 +45,8 @@ const en: ChatStrings = {
   send: 'Send',
   stop: 'Stop',
   thinking: 'Thinking',
+  checking: 'Checking the data',
+  lookingAt: 'Looking at',
   connecting: 'Connecting',
   pickAgent: 'Assistant',
   usedTools: 'Used',
@@ -62,6 +68,9 @@ const en: ChatStrings = {
     'session-expired': 'Your session ended - reload the page.',
     'credential-expired': 'Please sign in again.',
     aborted: 'Stopped.',
+    timeout: 'The answer took too long - try again or ask something shorter.',
+    'embeddings-off': 'Something went wrong - try again.',
+    'embeddings-cap-reached': 'Something went wrong - try again.',
     internal: 'Something went wrong - try again.',
     unauthorized: 'This chat is not allowed here.',
     'bad-request': 'That did not work - try again.',
@@ -86,6 +95,8 @@ const bg: ChatStrings = {
   send: 'Изпрати',
   stop: 'Спри',
   thinking: 'Мисля',
+  checking: 'Проверявам данните',
+  lookingAt: 'Гледам',
   connecting: 'Свързване',
   pickAgent: 'Асистент',
   usedTools: 'Използвано',
@@ -107,6 +118,9 @@ const bg: ChatStrings = {
     'session-expired': 'Сесията изтече - презаредете страницата.',
     'credential-expired': 'Моля, влезте отново.',
     aborted: 'Спряно.',
+    timeout: 'Отговорът отне твърде дълго - опитайте отново или попитайте по-кратко.',
+    'embeddings-off': 'Нещо се обърка - опитайте отново.',
+    'embeddings-cap-reached': 'Нещо се обърка - опитайте отново.',
     internal: 'Нещо се обърка - опитайте отново.',
     unauthorized: 'Този чат не е разрешен тук.',
     'bad-request': 'Не се получи - опитайте отново.',

@@ -37,15 +37,15 @@ const empty = {
 export const chatReducer = reducer<ChatState>(
   initialChatState,
 
-  on(shown, (s, { payload }) => (s.shown || !payload ? s : { ...s, shown: true })),
-  on(connecting, (s) => ({ ...s, notice: { kind: 'busy', what: 'connecting' } })),
-  on(failed, (s, { payload }) => ({
+  on(shown, (s, { payload }): ChatState => (s.shown || !payload ? s : { ...s, shown: true })),
+  on(connecting, (s): ChatState => ({ ...s, notice: { kind: 'busy', what: 'connecting' } })),
+  on(failed, (s, { payload }): ChatState => ({
     ...s,
     answering: false,
     live: null,
     notice: { kind: 'error', code: payload },
   })),
-  on(verifying, (s, { payload }) => ({
+  on(verifying, (s, { payload }): ChatState => ({
     ...s,
     notice: payload
       ? { kind: 'busy', what: 'verifying' }
@@ -54,14 +54,14 @@ export const chatReducer = reducer<ChatState>(
         : s.notice,
   })),
 
-  on(agentsLoaded, (s, { payload }) => ({
+  on(agentsLoaded, (s, { payload }): ChatState => ({
     ...s,
     agents: payload.agents,
     agentId: payload.agentId,
     notice: payload.agentId ? null : { kind: 'error', code: 'agent-unavailable' },
   })),
-  on(pickAgent, (s, { payload }) => ({ ...s, ...empty, agentId: payload })),
-  on(historyLoaded, (s, { payload }) =>
+  on(pickAgent, (s, { payload }): ChatState => ({ ...s, ...empty, agentId: payload })),
+  on(historyLoaded, (s, { payload }): ChatState =>
     payload.agentId !== s.agentId
       ? s
       : {
@@ -73,9 +73,9 @@ export const chatReducer = reducer<ChatState>(
           notice: payload.detail.answering ? { kind: 'busy', what: 'thinking' } : null,
         },
   ),
-  on(newConversation, (s) => ({ ...s, ...empty })),
+  on(newConversation, (s): ChatState => ({ ...s, ...empty })),
 
-  on(sendMessage, (s, { payload }) => ({
+  on(sendMessage, (s, { payload }): ChatState => ({
     ...s,
     // shown at once; replaced by the stored copy when it arrives
     messages: [
@@ -104,19 +104,19 @@ export const chatReducer = reducer<ChatState>(
     if (problem) return { ...s, notice: { kind: 'error', code: problem } };
     return { ...s, files, notice: s.notice?.kind === 'error' ? null : s.notice };
   }),
-  on(removeFile, (s, { payload }) => ({
+  on(removeFile, (s, { payload }): ChatState => ({
     ...s,
     files: s.files.filter((_, i) => i !== payload),
     notice: s.notice?.kind === 'error' ? null : s.notice,
   })),
-  on(agentEvent, (s, { payload }) => withEvent(s, payload)),
-  on(runEnded, (s) => ({
+  on(agentEvent, (s, { payload }): ChatState => withEvent(s, payload)),
+  on(runEnded, (s): ChatState => ({
     ...s,
     answering: false,
     live: null,
     notice: s.notice?.kind === 'busy' ? null : s.notice,
   })),
-  on(rate, (s, { payload }) => ({
+  on(rate, (s, { payload }): ChatState => ({
     ...s,
     messages: s.messages.map((m) =>
       m.id === payload.messageId ? { ...m, feedback: payload.rating } : m,
@@ -127,15 +127,15 @@ export const chatReducer = reducer<ChatState>(
         ? payload.messageId
         : null,
   })),
-  on(rateFailed, (s, { payload }) => ({
+  on(rateFailed, (s, { payload }): ChatState => ({
     ...s,
     messages: s.messages.map((m) =>
       m.id === payload.messageId ? { ...m, feedback: payload.previous } : m,
     ),
     commentFor: s.commentFor === payload.messageId ? null : s.commentFor,
   })),
-  on(closeComment, (s) => ({ ...s, commentFor: null })),
-  on(stop, (s) => ({ ...s, answering: false, live: null, notice: { kind: 'info', what: 'stopped' } })),
+  on(closeComment, (s): ChatState => ({ ...s, commentFor: null })),
+  on(stop, (s): ChatState => ({ ...s, answering: false, live: null, notice: { kind: 'info', what: 'stopped' } })),
 );
 
 function withEvent(s: ChatState, event: AgentEvent): ChatState {
@@ -150,6 +150,7 @@ function withEvent(s: ChatState, event: AgentEvent): ChatState {
     };
   }
   if (event.type === 'delta') return withDelta({ ...s, conversationId }, event);
+  if (event.type === 'step') return withStep({ ...s, conversationId }, event);
   if (event.type !== 'message' || !event.data?.id) return { ...s, conversationId };
   const message = toMessage(event.data);
   if (s.messages.some((m) => m.id === message.id)) return { ...s, conversationId };
@@ -163,6 +164,15 @@ function withEvent(s: ChatState, event: AgentEvent): ChatState {
   // the stored answer replaces the text written live
   const live = message.role === 'assistant' ? null : s.live;
   return { ...s, conversationId, messages, live };
+}
+
+/** A tool call started: "thinking" says what the agent is checking. */
+function withStep(s: ChatState, event: Extract<AgentEvent, { type: 'step' }>): ChatState {
+  if (!s.answering || s.notice?.kind !== 'busy' || s.notice.what !== 'thinking') return s;
+  const n = Number(event.data?.step) || 0;
+  if (s.notice.step && n < s.notice.step.n) return s;
+  const tool = typeof event.data?.tool === 'string' && event.data.tool ? event.data.tool : null;
+  return { ...s, notice: { ...s.notice, step: { n, tool } } };
 }
 
 /** A delta carries the whole text of its segment; a later segment starts over. */

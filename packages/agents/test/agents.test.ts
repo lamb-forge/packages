@@ -178,6 +178,9 @@ describe('events', () => {
       if (op(c.query) === 'sendAgentMessage') {
         return { data: { sendAgentMessage: { conversationId: 'c1', runId: 'r1', seq: 2 } } };
       }
+      if (op(c.query) === 'agentConversations') {
+        return { data: { agentConversations: [] } };
+      }
       const after = Number(c.variables.afterSeq);
       return { data: { agentConversationEvents: answers[after] ?? [] } };
     });
@@ -227,6 +230,41 @@ describe('events', () => {
     const events = await got;
     assert.deepEqual(events.map((e) => `${e.seq}:${e.type}`), ['1:message', '2:run-started', '0:delta', '0:delta', '3:message', '4:done']);
     assert.equal(calls.filter((c) => op(c.query) === 'agentConversationEvents').length, before);
+  });
+
+  it('step events (progress) pass straight through like delta', async () => {
+    const { client } = clientWith({ 0: [ev(1, 'message'), ev(2, 'run-started')] });
+    const got = lastValueFrom(client.agent('Support').conversation().send('hi').pipe(toArray()));
+    await tick(5);
+    const ws = FakeSocket.all[0];
+    ws.server({ type: 'connection_ack' });
+    await tick(5);
+    ws.server({ id: '1', type: 'data', payload: { data: { agentEvents: ev(0, 'step', 'r1', { step: 1, tool: null }) } } });
+    ws.server({ id: '1', type: 'data', payload: { data: { agentEvents: ev(0, 'step', 'r1', { step: 2, tool: 'ListInvoices' }) } } });
+    ws.server({ id: '1', type: 'data', payload: { data: { agentEvents: ev(3, 'message', 'r1', { role: 'assistant', text: 'ok' }) } } });
+    ws.server({ id: '1', type: 'data', payload: { data: { agentEvents: ev(4, 'done', 'r1') } } });
+    const events = await got;
+    assert.deepEqual(events.map((e) => `${e.seq}:${e.type}`), ['1:message', '2:run-started', '0:step', '0:step', '3:message', '4:done']);
+  });
+
+  it('a task conversation sends its kind with the first message only; lists ask for a kind', async () => {
+    const { client, calls } = clientWith({ 0: [ev(1, 'message'), ev(2, 'run-started'), ev(3, 'done', 'r1')] });
+    const task = client.agent('Accountant').conversation({ kind: 'task' });
+    const run = async (text: string) => {
+      const got = lastValueFrom(task.send(text).pipe(toArray()));
+      await tick(5);
+      FakeSocket.all[FakeSocket.all.length - 1].server({ type: 'connection_ack' });
+      return got;
+    };
+    await run('Read this');
+    const sends = () => calls.filter((c) => op(c.query) === 'sendAgentMessage');
+    assert.equal(sends()[0].variables.kind, 'task');
+    await run('And this');
+    assert.equal(sends()[1].variables.kind, undefined);
+    assert.equal(sends()[1].variables.conversationId, 'c1');
+    await lastValueFrom(client.agent('Accountant').conversations('task'));
+    const list = calls.filter((c) => op(c.query) === 'agentConversations').pop()!;
+    assert.equal(list.variables.kind, 'task');
   });
 
   it('a gap in the live stream is filled from the server before delivering', async () => {
@@ -407,3 +445,26 @@ describe('feedback (plan 51 §15 #7)', () => {
     await assert.rejects(firstValueFrom(client.agent('Support').conversation().rate('m1', 'up')), /send a message first/);
   });
 });
+
+describe('embeddings (server, secret key)', () => {
+  it('sends the project, texts and only the options given; returns the vectors', async () => {
+    const { fetch, calls } = fakeFetch(() => ({
+      data: { createEmbeddings: { model: 'qwen/qwen3-embedding-8b', dimensions: 2, vectors: [[0.6, 0.8]], tokens: 3 } },
+    }));
+    const lf = new Lambforge({ apiKey: 'lfk_x', projectId: 'p1', fetch });
+    const r = await lastValueFrom(lf.embeddings.create(['VAT rate?'], { kind: 'query' }));
+    assert.equal(op(calls[0].query), 'createEmbeddings');
+    assert.deepEqual(calls[0].variables, { projectId: 'p1', input: ['VAT rate?'], kind: 'query' });
+    assert.deepEqual(r.vectors, [[0.6, 0.8]]);
+    assert.equal(r.model, 'qwen/qwen3-embedding-8b');
+  });
+
+  it('plan without embeddings: the code embeddings-off', async () => {
+    const { fetch } = fakeFetch(() => ({
+      errors: [{ message: 'embeddings-off: the embeddings API is not part of this project plan' }],
+    }));
+    const lf = new Lambforge({ apiKey: 'lfk_x', projectId: 'p1', fetch });
+    await assert.rejects(lastValueFrom(lf.embeddings.create(['a'])), (e: { code?: string }) => e.code === 'embeddings-off');
+  });
+});
+

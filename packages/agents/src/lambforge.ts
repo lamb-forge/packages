@@ -8,6 +8,8 @@ import {
   AgentSkillInput,
   CreateAgentInput,
   CreateSessionInput,
+  EmbeddingOptions,
+  EmbeddingsResult,
   KnowledgeCollection,
   KnowledgeCollectionInput,
   KnowledgeHit,
@@ -35,7 +37,8 @@ export interface LambforgeOptions {
  * Server side: manage the project's agents, skills and knowledge and mint
  * visitor sessions with a secret agent key. The key needs the scopes it
  * uses (`agents:manage`, `agents:session`, `skills:manage`,
- * `knowledge:manage`) - chosen when the key is created in the dashboard.
+ * `knowledge:manage`, `embeddings:create`) - chosen when the key is created
+ * in the dashboard.
  */
 export class Lambforge {
   private readonly endpoint: Endpoint;
@@ -192,6 +195,30 @@ export class Lambforge {
         DOCS.search,
         { projectId: this.projectId, query, collections, ...(limit ? { limit } : {}) },
         'searchKnowledge',
+      ),
+  };
+
+  /**
+   * Vectors for your own vector store (e.g. a FalkorDB plugin in your
+   * project): Lambforge's embedding service, billed as the project's AI
+   * usage. The key needs `embeddings:create`, and the project's plan the
+   * Embeddings API. Store `model` with the vectors and pass it again: the
+   * default never changes, but vectors of different models never match.
+   * At most 100 texts a call, 8 KB each.
+   */
+  readonly embeddings = {
+    create: (texts: string[], options: EmbeddingOptions = {}): Observable<EmbeddingsResult> =>
+      this.call$(
+        DOCS.createEmbeddings,
+        {
+          projectId: this.projectId,
+          input: texts,
+          ...(options.kind ? { kind: options.kind } : {}),
+          ...(options.model ? { model: options.model } : {}),
+          ...(options.dimensions ? { dimensions: options.dimensions } : {}),
+          ...(options.instruction ? { instruction: options.instruction } : {}),
+        },
+        'createEmbeddings',
       ),
   };
 

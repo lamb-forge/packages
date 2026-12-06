@@ -391,7 +391,11 @@ export class LambforgeAgentChat extends LitElement {
   noticeText(notice: Notice | null): string {
     if (!notice) return '';
     const t = this.t;
-    if (notice.kind === 'busy') return t[notice.what];
+    if (notice.kind === 'busy') {
+      const step = notice.what === 'thinking' ? notice.step : undefined;
+      if (!step) return t[notice.what];
+      return `${t[notice.what]} - ${step.tool ? `${t.lookingAt}: ${toolLabel(step.tool)}` : t.checking}`;
+    }
     if (notice.kind === 'info') return t.errors.aborted;
     return (t.errors as Record<string, string>)[notice.code] ?? t.errors.default;
   }
@@ -632,4 +636,18 @@ declare global {
   interface HTMLElementTagNameMap {
     'lambforge-agent-chat': LambforgeAgentChat;
   }
+}
+
+/**
+ * A tool name as a visitor reads it: without its server prefix
+ * (`billing__ListInvoices`), words split (`ListInvoices` -> `List invoices`).
+ */
+export function toolLabel(name: string): string {
+  const bare = String(name).split('__').pop() ?? '';
+  const words = bare
+    .replace(/[_-]+/g, ' ')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .trim()
+    .toLowerCase();
+  return words ? words[0].toUpperCase() + words.slice(1) : '';
 }

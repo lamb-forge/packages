@@ -63,6 +63,31 @@ conversation.send('How many open tasks do I have?').subscribe((e) => {
 });
 ```
 
+While the agent runs tools, `step` events (also live only, `seq` 0) say it
+is working: `data.step` counts the tool calls, `data.tool` is the tool's
+name only when the owner turned on **Embed -> Show visitors which tools the
+agent calls**, else `null` - show a generic "checking..." then. One answer
+has a budget the owner sets in Embed: `maxToolCalls` (default 12) and
+`runTimeoutSeconds` (default 120). Past the calls, or late in the time, the
+agent answers with what it has; at the end the run fails with `timeout`.
+
+```ts
+conversation.send('What do I owe this quarter?').subscribe((e) => {
+  if (e.type === 'step') showProgress(e.data.tool ?? 'Checking the data');
+});
+```
+
+**Work your page starts (not the visitor's chat).** A conversation your own
+code runs - "read this uploaded document", "summarise this invoice" - is a
+`task`: the chat widget never resumes it and `conversations()` leaves it
+out unless you ask for `'task'` or `'all'`.
+
+```ts
+const task = client.agent('Accountant').conversation({ kind: 'task' });
+task.send('Read the invoice', { attachments: [file] }).subscribe(...);
+client.agent('Accountant').conversations('task'); // only these
+```
+
 Other ways to get a session:
 
 ```ts
@@ -177,11 +202,42 @@ await lastValueFrom(lf.knowledge.search('hotel VAT', ['vat-rules-bg']));
 From files in CI, `gcli agent:knowledge:push <collection> ./docs` does the
 same with a CI/CD token that has `knowledge:write`.
 
+## Embeddings for your own vector store (server, secret key)
+
+Keep your own knowledge graph (for example the FalkorDB plugin in your
+project) without an embedding provider of your own: Lambforge turns texts
+into vectors and bills the tokens as the project's AI usage (an
+"Embeddings" line on the invoice, its price in your plan). The key needs the
+scope `embeddings:create`; the plan needs the Embeddings API.
+
+```ts
+const lf = new Lambforge({ apiKey: process.env.LAMBFORGE_KEY!, projectId });
+
+// store: documents (no instruction)
+lf.embeddings.create(chunks.map((c) => c.text)).subscribe(({ model, vectors }) =>
+  saveVectors(chunks, vectors, model),
+);
+
+// search: a query (an instruction in front, yours or a neutral one)
+lf.embeddings
+  .create([question], { kind: 'query', instruction: 'Find the law article that answers it' })
+  .subscribe(({ vectors: [v] }) => searchVectors(v));
+```
+
+- `model` defaults to `qwen/qwen3-embedding-8b` and that default never
+  changes; the answer names the model - store it, and embed queries with the
+  same one (vectors of different models never match). `qwen/qwen3-embedding-4b`
+  is the other choice.
+- `dimensions`: default 1024, up to the model's size (cut and re-normalised).
+- Limits: 100 texts a call, 8 KB each, and the plan's tokens a month
+  (`embeddings-cap-reached`); a plan without it answers `embeddings-off`.
+
 ## Errors
 
 Failures are `LambforgeError` with a `code`: `limit-reached`,
 `cap-reached`, `agent-unavailable`, `session-expired`,
-`credential-expired`, `aborted`, `internal`, `unauthorized`,
+`credential-expired`, `aborted`, `timeout`, `internal`, `unauthorized`,
+`embeddings-off`, `embeddings-cap-reached`,
 `bad-request`, `network`, and for files `attachments-off`,
 `attachments-unsupported`, `attachment-invalid`, `attachment-too-large`,
 `attachment-limit`, `attachment-missing`, `attachment-not-uploaded`. A refused session is renewed once
