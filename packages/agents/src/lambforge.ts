@@ -5,10 +5,19 @@ import { LambforgeError } from './errors';
 import { DEFAULT_URL, Endpoint, FetchLike, request$ } from './http';
 import {
   AgentEmbedSettings,
+  AgentSkillInput,
   CreateAgentInput,
   CreateSessionInput,
+  KnowledgeCollection,
+  KnowledgeCollectionInput,
+  KnowledgeHit,
+  KnowledgeItem,
+  KnowledgeItemInput,
+  KnowledgeSyncResult,
   ProjectAgent,
+  ProjectSkill,
   SessionToken,
+  SkillInput,
   UpdateAgentInput,
 } from './types';
 
@@ -23,9 +32,10 @@ export interface LambforgeOptions {
 }
 
 /**
- * Server side: manage the project's agents and mint visitor sessions with a
- * secret agent key. The key needs the scopes it uses (`agents:manage`,
- * `agents:session`) - the dashboard sets them.
+ * Server side: manage the project's agents, skills and knowledge and mint
+ * visitor sessions with a secret agent key. The key needs the scopes it
+ * uses (`agents:manage`, `agents:session`, `skills:manage`,
+ * `knowledge:manage`) - chosen when the key is created in the dashboard.
  */
 export class Lambforge {
   private readonly endpoint: Endpoint;
@@ -79,6 +89,110 @@ export class Lambforge {
     /** publish / unpublish and the visitor settings */
     embed: (id: string, embed: AgentEmbedSettings): Observable<ProjectAgent> =>
       this.call$(DOCS.updateEmbed, { agentId: id, embed }, 'updateAgentEmbed'),
+    /** the agent's skills (replaces the list); `useProjectSkills: false`
+        opts out of the project's default skills - needs `skills:manage` */
+    setSkills: (
+      id: string,
+      skills: AgentSkillInput[],
+      useProjectSkills?: boolean,
+    ): Observable<boolean> =>
+      this.call$(
+        DOCS.setAgentSkills,
+        { agentId: id, skills, ...(useProjectSkills === undefined ? {} : { useProjectSkills }) },
+        'setAgentSkills',
+      ),
+    /** the collections the agent searches (replaces the list) - needs `knowledge:manage` */
+    setKnowledge: (id: string, collections: string[]): Observable<boolean> =>
+      this.call$(DOCS.setAgentKnowledge, { agentId: id, collections }, 'setAgentKnowledge'),
+  };
+
+  /** Project skills - the key needs `skills:manage`. */
+  readonly skills = {
+    list: (): Observable<ProjectSkill[]> =>
+      this.call$(DOCS.skills, { projectId: this.projectId }, 'projectSkills'),
+    get: (id: string): Observable<ProjectSkill> =>
+      this.call$(DOCS.skill, { id }, 'projectSkill'),
+    versions: (id: string): Observable<ProjectSkill[]> =>
+      this.call$(DOCS.skillVersions, { id }, 'projectSkillVersions'),
+    create: (skill: SkillInput): Observable<ProjectSkill> =>
+      this.call$(DOCS.createSkill, { projectId: this.projectId, skill }, 'createProjectSkill'),
+    /** saves a new version (the old one stays in `versions`) */
+    update: (id: string, skill: SkillInput): Observable<ProjectSkill> =>
+      this.call$(DOCS.updateSkill, { id, skill }, 'updateProjectSkill'),
+    restore: (id: string, version: number): Observable<ProjectSkill> =>
+      this.call$(DOCS.restoreSkill, { id, version }, 'restoreProjectSkillVersion'),
+    delete: (id: string): Observable<boolean> =>
+      this.call$(DOCS.deleteSkill, { id }, 'deleteProjectSkill'),
+  };
+
+  /**
+   * Knowledge collections: named sets of facts agents and skills search
+   * (read-only for the agent). The key needs `knowledge:manage`. Adding
+   * or changing items costs embeddings on the project.
+   */
+  readonly knowledge = {
+    collections: (): Observable<KnowledgeCollection[]> =>
+      this.call$(DOCS.collections, { projectId: this.projectId }, 'knowledgeCollections'),
+    createCollection: (collection: KnowledgeCollectionInput): Observable<KnowledgeCollection> =>
+      this.call$(
+        DOCS.createCollection,
+        { projectId: this.projectId, collection },
+        'createKnowledgeCollection',
+      ),
+    /** title and description only - the name never changes */
+    updateCollection: (name: string, collection: KnowledgeCollectionInput): Observable<boolean> =>
+      this.call$(
+        DOCS.updateCollection,
+        { projectId: this.projectId, name, collection },
+        'updateKnowledgeCollection',
+      ),
+    /** removes its items and detaches it from every agent and skill */
+    deleteCollection: (name: string): Observable<boolean> =>
+      this.call$(
+        DOCS.deleteCollection,
+        { projectId: this.projectId, name },
+        'deleteKnowledgeCollection',
+      ),
+    items: (collection: string): Observable<KnowledgeItem[]> =>
+      this.call$(DOCS.items, { projectId: this.projectId, collection }, 'knowledgeItems'),
+    /** up to 100 items a call; returns the new ids */
+    add: (collection: string, items: KnowledgeItemInput[]): Observable<string[]> =>
+      this.call$(
+        DOCS.addItems,
+        { projectId: this.projectId, collection, items },
+        'addKnowledgeItems',
+      ),
+    /**
+     * Make the collection hold exactly `items` (up to 500), matched by
+     * title: new ones added, changed texts re-embedded, the same texts
+     * left alone. `prune: false` keeps items that are not in the list.
+     */
+    sync: (
+      collection: string,
+      items: KnowledgeItemInput[],
+      options: { prune?: boolean } = {},
+    ): Observable<KnowledgeSyncResult> =>
+      this.call$(
+        DOCS.syncItems,
+        {
+          projectId: this.projectId,
+          collection,
+          items,
+          ...(options.prune === undefined ? {} : { prune: options.prune }),
+        },
+        'syncKnowledgeItems',
+      ),
+    updateItem: (id: string, item: Partial<KnowledgeItemInput>): Observable<boolean> =>
+      this.call$(DOCS.updateItem, { projectId: this.projectId, id, item }, 'updateKnowledgeItem'),
+    deleteItem: (id: string): Observable<boolean> =>
+      this.call$(DOCS.deleteItem, { projectId: this.projectId, id }, 'deleteKnowledgeItem'),
+    /** what an agent with these collections would find */
+    search: (query: string, collections: string[], limit?: number): Observable<KnowledgeHit[]> =>
+      this.call$(
+        DOCS.search,
+        { projectId: this.projectId, query, collections, ...(limit ? { limit } : {}) },
+        'searchKnowledge',
+      ),
   };
 
   readonly sessions = {

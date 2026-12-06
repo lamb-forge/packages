@@ -338,3 +338,42 @@ describe('verifyAgentAssertion (node)', () => {
     });
   }
 });
+
+describe('Lambforge skills and knowledge (plan 52 S3)', () => {
+  it('sync sends the project, collection, items and prune; returns the counts', async () => {
+    const { fetch, calls } = fakeFetch((c) =>
+      op(c.query) === 'syncKnowledgeItems'
+        ? { data: { syncKnowledgeItems: { added: 1, updated: 0, removed: 2, unchanged: 3 } } }
+        : { data: { setAgentKnowledge: true } },
+    );
+    const lf = new Lambforge({ apiKey: 'lfk_s', projectId: 'p1', fetch });
+    const result = await firstValueFrom(
+      lf.knowledge.sync('vat-rules-bg', [{ title: 'Rate', text: '20 %' }], { prune: false }),
+    );
+    assert.deepEqual(result, { added: 1, updated: 0, removed: 2, unchanged: 3 });
+    assert.deepEqual(calls[0].variables, {
+      projectId: 'p1',
+      collection: 'vat-rules-bg',
+      items: [{ title: 'Rate', text: '20 %' }],
+      prune: false,
+    });
+    assert.equal(await firstValueFrom(lf.agents.setKnowledge('a1', ['vat-rules-bg'])), true);
+    assert.deepEqual(calls[1].variables, { agentId: 'a1', collections: ['vat-rules-bg'] });
+  });
+
+  it('skills: create in the key project, attach with modes', async () => {
+    const { fetch, calls } = fakeFetch((c) =>
+      op(c.query) === 'createProjectSkill'
+        ? { data: { createProjectSkill: { id: 's1', name: 'vat-questions' } } }
+        : { data: { setAgentSkills: true } },
+    );
+    const lf = new Lambforge({ apiKey: 'lfk_s', projectId: 'p1', fetch });
+    const skill = await firstValueFrom(
+      lf.skills.create({ title: 'VAT questions', description: 'VAT rates and deadlines', knowledge: ['vat-rules-bg'] }),
+    );
+    assert.equal(skill.name, 'vat-questions');
+    assert.equal(calls[0].variables.projectId, 'p1');
+    await firstValueFrom(lf.agents.setSkills('a1', [{ skillId: 's1', mode: 'auto' }]));
+    assert.deepEqual(calls[1].variables, { agentId: 'a1', skills: [{ skillId: 's1', mode: 'auto' }] });
+  });
+});

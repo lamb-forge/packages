@@ -10,6 +10,12 @@ const MESSAGE =
   'id role text attachments { id name mimeType size } toolCalls { name status } createdAt';
 const EVENT = 'conversationId seq type runId data createdAt';
 
+const SKILL =
+  'id projectId name title description instructions examples projectDefault knowledge version usedBy updatedAt';
+const COLLECTION =
+  'id name title description builtIn items usedByAgents usedBySkills updatedAt';
+const ITEM = 'id collection title text label updatedAt';
+
 export const DOCS = {
   listAgents: `query ($projectId: String!) { listProjectAgents(projectId: $projectId) { ${AGENT} } }`,
   getAgent: `query ($id: String!) { getProjectAgent(id: $id) { ${AGENT} } }`,
@@ -28,4 +34,24 @@ export const DOCS = {
   uploadAttachment: `mutation ($agent: String!, $name: String!, $mimeType: String!, $size: Int!) { createAgentAttachmentUpload(agent: $agent, name: $name, mimeType: $mimeType, size: $size) { id uploadUrl method contentType expiresAt maxBytes } }`,
   abort: `mutation ($conversationId: String!) { abortAgentRun(conversationId: $conversationId) }`,
   liveEvents: `subscription ($conversationId: String!) { agentEvents(conversationId: $conversationId) { ${EVENT} } }`,
+  // skills and knowledge (plan 52 S3): a secret key with skills:manage / knowledge:manage
+  skills: `query ($projectId: String!) { projectSkills(projectId: $projectId) { ${SKILL} } }`,
+  skill: `query ($id: String!) { projectSkill(id: $id) { ${SKILL} } }`,
+  skillVersions: `query ($id: String!) { projectSkillVersions(id: $id) { id skillId name title description instructions examples projectDefault knowledge version createdAt } }`,
+  createSkill: `mutation ($projectId: String!, $skill: SkillInput!) { createProjectSkill(projectId: $projectId, skill: $skill) { ${SKILL} } }`,
+  updateSkill: `mutation ($id: String!, $skill: SkillInput!) { updateProjectSkill(id: $id, skill: $skill) { ${SKILL} } }`,
+  restoreSkill: `mutation ($id: String!, $version: Int!) { restoreProjectSkillVersion(id: $id, version: $version) { ${SKILL} } }`,
+  deleteSkill: `mutation ($id: String!) { deleteProjectSkill(id: $id) }`,
+  setAgentSkills: `mutation ($agentId: String!, $skills: [AgentSkillInput!]!, $useProjectSkills: Boolean) { setAgentSkills(agentId: $agentId, skills: $skills, useProjectSkills: $useProjectSkills) }`,
+  collections: `query ($projectId: String!) { knowledgeCollections(projectId: $projectId) { ${COLLECTION} } }`,
+  createCollection: `mutation ($projectId: String!, $collection: KnowledgeCollectionInput!) { createKnowledgeCollection(projectId: $projectId, collection: $collection) { ${COLLECTION} } }`,
+  updateCollection: `mutation ($projectId: String!, $name: String!, $collection: KnowledgeCollectionInput!) { updateKnowledgeCollection(projectId: $projectId, name: $name, collection: $collection) }`,
+  deleteCollection: `mutation ($projectId: String!, $name: String!) { deleteKnowledgeCollection(projectId: $projectId, name: $name) }`,
+  items: `query ($projectId: String!, $collection: String!) { knowledgeItems(projectId: $projectId, collection: $collection) { ${ITEM} } }`,
+  addItems: `mutation ($projectId: String!, $collection: String!, $items: [KnowledgeItemInput!]!) { addKnowledgeItems(projectId: $projectId, collection: $collection, items: $items) }`,
+  syncItems: `mutation ($projectId: String!, $collection: String!, $items: [KnowledgeItemInput!]!, $prune: Boolean) { syncKnowledgeItems(projectId: $projectId, collection: $collection, items: $items, prune: $prune) { added updated removed unchanged } }`,
+  updateItem: `mutation ($projectId: String!, $id: String!, $item: KnowledgeItemInput!) { updateKnowledgeItem(projectId: $projectId, id: $id, item: $item) }`,
+  deleteItem: `mutation ($projectId: String!, $id: String!) { deleteKnowledgeItem(projectId: $projectId, id: $id) }`,
+  search: `query ($projectId: String!, $query: String!, $collections: [String!]!, $limit: Int) { searchKnowledge(projectId: $projectId, query: $query, collections: $collections, limit: $limit) { id collection title text score } }`,
+  setAgentKnowledge: `mutation ($agentId: String!, $collections: [String!]!) { setAgentKnowledge(agentId: $agentId, collections: $collections) }`,
 };

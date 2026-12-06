@@ -124,6 +124,46 @@ Checks the ES256 signature against
 `https://api.lambforge.com/agents/jwks.json` (cached, refetched for a new
 key), the issuer, the expiry, your project and the audience.
 
+## Skills and knowledge (server, secret key)
+
+Give agents **skills** (instructions loaded when a question needs them) and
+**knowledge** (named sets of facts they search, read-only). The key needs
+`skills:manage` / `knowledge:manage` - switch them on when you create it.
+
+```ts
+import { lastValueFrom } from 'rxjs';
+
+const lf = new Lambforge({ apiKey: process.env.LAMBFORGE_KEY!, projectId });
+
+// a collection, kept equal to your data: only changed items are re-embedded
+await lastValueFrom(lf.knowledge.createCollection({ name: 'vat-rules-bg', title: 'VAT rules' }));
+const result = await lastValueFrom(
+  lf.knowledge.sync('vat-rules-bg', [
+    { title: 'Standard rate', text: 'The standard VAT rate is 20 %.' },
+    { title: 'Threshold', text: 'Registration above EUR 51 130 turnover.' },
+  ]),
+); // { added, updated, removed, unchanged }
+
+// a skill that opens the collection only when it is loaded
+const skill = await lastValueFrom(
+  lf.skills.create({
+    title: 'VAT questions',
+    description: 'VAT rates, thresholds and deadlines',
+    instructions: 'Quote the rule and its article. Say when you are not sure.',
+    knowledge: ['vat-rules-bg'],
+  }),
+);
+await lastValueFrom(lf.agents.setSkills(agentId, [{ skillId: skill.id, mode: 'auto' }]));
+
+// or search it from the agent's first message
+await lastValueFrom(lf.agents.setKnowledge(agentId, ['vat-rules-bg']));
+await lastValueFrom(lf.knowledge.search('hotel VAT', ['vat-rules-bg']));
+```
+
+`sync` handles up to 500 items (titles unique); `add` up to 100 a call.
+From files in CI, `gcli agent:knowledge:push <collection> ./docs` does the
+same with a CI/CD token that has `knowledge:write`.
+
 ## Errors
 
 Failures are `LambforgeError` with a `code`: `limit-reached`,

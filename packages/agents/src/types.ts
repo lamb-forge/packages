@@ -174,3 +174,96 @@ export interface CreateSessionInput {
   /** pin the session to one site (e.g. https://app.example.com) */
   origin?: string;
 }
+
+// ------------------------------------------------ skills and knowledge (S3)
+
+/** A project skill: instructions an agent loads when a question needs them. */
+export interface ProjectSkill {
+  id: string;
+  projectId?: string | null;
+  /** kebab-case id the agent loads it by */
+  name: string;
+  title?: string | null;
+  /** when to use it - the only part an `auto` agent always sees */
+  description?: string | null;
+  /** markdown body */
+  instructions?: string | null;
+  examples?: string[] | null;
+  /** `auto` for every agent of the project unless the agent opts out */
+  projectDefault?: boolean | null;
+  /** knowledge collections searchable while the skill is active */
+  knowledge?: string[] | null;
+  version?: number | null;
+  usedBy?: number | null;
+  updatedAt?: string | null;
+}
+
+export interface SkillInput {
+  /** empty = made from the title; never renamed after creation */
+  name?: string;
+  title?: string;
+  description?: string;
+  instructions?: string;
+  examples?: string[];
+  projectDefault?: boolean;
+  knowledge?: string[];
+}
+
+/** `always` = in the agent's instructions from the start; `auto` = loaded when needed. */
+export interface AgentSkillInput {
+  skillId: string;
+  mode?: 'always' | 'auto';
+}
+
+export interface KnowledgeCollection {
+  id: string;
+  /** kebab-case id, never renamed; `default` = the project memory */
+  name: string;
+  title?: string | null;
+  description?: string | null;
+  builtIn?: boolean | null;
+  items?: number | null;
+  usedByAgents?: number | null;
+  usedBySkills?: number | null;
+  updatedAt?: string | null;
+}
+
+export interface KnowledgeCollectionInput {
+  name?: string;
+  title?: string;
+  description?: string;
+}
+
+export interface KnowledgeItem {
+  id: string;
+  collection: string;
+  title: string;
+  text: string;
+  label?: string | null;
+  updatedAt?: string | null;
+}
+
+/** Up to 8 KB of text, a title up to 200 characters (empty = the first line). */
+export interface KnowledgeItemInput {
+  title?: string;
+  text: string;
+}
+
+export interface KnowledgeHit {
+  id: string;
+  collection: string;
+  title: string;
+  text: string;
+  /** cosine distance: smaller = closer */
+  score: number;
+}
+
+/** What `knowledge.sync` changed (items are matched by title). */
+export interface KnowledgeSyncResult {
+  added: number;
+  /** text changed: re-embedded */
+  updated: number;
+  removed: number;
+  /** same text: not re-embedded, no cost */
+  unchanged: number;
+}
