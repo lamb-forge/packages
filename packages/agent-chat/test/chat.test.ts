@@ -51,7 +51,7 @@ describe('renderMarkdown (never HTML)', () => {
 
 describe('<lambforge-agent-chat>', () => {
   type Ev = { type: string; seq: number; runId: string; conversationId: string; data: unknown };
-  let sent: { agent: string; id: string | null; text: string }[];
+  let sent: { agent: string; id: string | null; text: string; attachments?: unknown[] }[];
   let aborted: string[];
   let run: Subject<Ev>;
   let history: unknown;
@@ -63,8 +63,8 @@ describe('<lambforge-agent-chat>', () => {
       conversation: (id?: string) => ({
         agent,
         id: id ?? null,
-        send: (text: string): Observable<Ev> => {
-          sent.push({ agent, id: id ?? null, text });
+        send: (text: string, options?: { attachments?: unknown[] }): Observable<Ev> => {
+          sent.push({ agent, id: id ?? null, text, ...(options?.attachments ? { attachments: options.attachments } : {}) });
           return run.asObservable();
         },
         history: () => of(history),
@@ -141,6 +141,34 @@ describe('<lambforge-agent-chat>', () => {
     (($(el, 'textarea') as HTMLTextAreaElement).value = 'And INV-3?');
     $(el, 'form')!.dispatchEvent(new win.Event('submit', { cancelable: true }) as never);
     assert.deepEqual(sent[1], { agent: 'a1', id: 'c1', text: 'And INV-3?' });
+  });
+
+  it('files: a paperclip only when the agent takes them; chips; sent with the message', async () => {
+    const plain = await mount({ mode: 'inline' }, [support]);
+    assert.equal($(plain, '.attach'), null);
+    win.document.body.innerHTML = '';
+
+    const el = await mount({ mode: 'inline' }, [{ ...support, allowAttachments: true }]);
+    assert.ok($(el, '.attach'));
+    const receipt = new File([new Uint8Array(4)], 'receipt.png', { type: 'image/png' });
+    const notes = new File(['# n'], 'notes.md');
+    el.attach([receipt, notes]);
+    await sleep();
+    assert.deepEqual($$(el, '.file-name').map((n) => n.textContent), ['receipt.png', 'notes.md']);
+    ($$(el, '.file-remove')[1] as HTMLElement).click();
+    await sleep();
+    assert.deepEqual($$(el, '.file-name').map((n) => n.textContent), ['receipt.png']);
+    // files alone: the default text goes with them
+    $(el, 'form')!.dispatchEvent(new win.Event('submit', { cancelable: true }) as never);
+    await sleep();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].text, 'Please look at the attached files.');
+    assert.deepEqual(
+      (sent[0].attachments as { name: string; mimeType?: string }[]).map((a) => [a.name, a.mimeType]),
+      [['receipt.png', 'image/png']],
+    );
+    assert.equal($$(el, '.file').length, 0);
+    assert.equal($(el, '.msg.user .msg-file')?.textContent, 'receipt.png');
   });
 
   it('Stop cancels the run and aborts it on the server', async () => {

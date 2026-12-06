@@ -10,6 +10,7 @@ import {
 } from 'rxjs';
 import {
   catchError,
+  concatMap,
   finalize,
   map,
   shareReplay,
@@ -17,8 +18,10 @@ import {
   take,
   takeWhile,
   tap,
+  toArray,
 } from 'rxjs/operators';
 
+import { attachmentBytes, attachmentTypeFromName, putAttachment$ } from './attachments';
 import { DOCS } from './documents';
 import { LambforgeError } from './errors';
 import {
@@ -30,6 +33,8 @@ import {
 } from './http';
 import {
   AgentEvent,
+  AttachmentInput,
+  AttachmentUpload,
   ConversationDetail,
   ConversationSummary,
   EmbedAgent,
@@ -214,6 +219,35 @@ export class AgentClient {
     );
   }
 
+  /**
+   * Upload one file for a message to `agent` (id or name): a signed slot
+   * from the API, then the bytes straight to storage. Emits the slot -
+   * pass its `id` in `send(text, { attachmentIds })`, or let
+   * `send(text, { attachments })` do both. The agent must allow
+   * attachments.
+   */
+  uploadAttachment(agent: string, file: AttachmentInput): Observable<AttachmentUpload> {
+    return defer(() => {
+      const bytes = attachmentBytes(file.data);
+      const mimeType = file.mimeType || bytes.type || attachmentTypeFromName(file.name);
+      if (!mimeType) {
+        throw new LambforgeError(
+          `Attachment ${file.name}: give its mimeType`,
+          'bad-request',
+        );
+      }
+      return this.call$<AttachmentUpload>(
+        DOCS.uploadAttachment,
+        { agent, name: file.name, mimeType, size: bytes.size },
+        'createAgentAttachmentUpload',
+      ).pipe(
+        switchMap((upload) =>
+          putAttachment$(upload, bytes, file.name, this.options.fetch as never),
+        ),
+      );
+    });
+  }
+
   // -------------------------------------------------------------- reading
 
   /** The agents this session may use. */
@@ -393,17 +427,48 @@ export class AgentConversation {
    * WebSocket only), the answer, then `done` or `error` - and completes. A failed send (limits, caps, an unavailable agent) errors
    * instead. Nothing is resent automatically.
    */
-  send(text: string, options: { credential?: string } = {}): Observable<AgentEvent> {
+  send(
+    text: string,
+    options: {
+      credential?: string;
+      /** files to upload and send with the message (in this order) */
+      attachments?: AttachmentInput[];
+      /** files already uploaded with `client.uploadAttachment` */
+      attachmentIds?: string[];
+    } = {},
+  ): Observable<AgentEvent> {
     const credential$ =
       options.credential !== undefined
         ? of(options.credential)
         : this.client.credential$();
-    return credential$
+    const uploads$: Observable<string[]> = options.attachments?.length
+      ? from(options.attachments).pipe(
+          // one at a time: the files keep their order
+          concatMap((file) => this.client.uploadAttachment(this.agent, file)),
+          map((upload) => upload.id),
+          toArray(),
+        )
+      : of([]);
+    return uploads$
       .pipe(
-        switchMap((credential) =>
+        switchMap((uploaded) =>
+          credential$.pipe(
+            map((credential) => ({
+              credential,
+              attachments: [...(options.attachmentIds ?? []), ...uploaded],
+            })),
+          ),
+        ),
+        switchMap(({ credential, attachments }) =>
           this.client.call$<SentMessage>(
             DOCS.send,
-            { agent: this.agent, conversationId: this.id, text, credential },
+            {
+              agent: this.agent,
+              conversationId: this.id,
+              text,
+              credential,
+              ...(attachments.length ? { attachments } : {}),
+            },
             'sendAgentMessage',
           ),
         ),

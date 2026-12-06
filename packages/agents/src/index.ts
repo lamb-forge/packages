@@ -1,3 +1,9 @@
+export {
+  ACCEPTED_ATTACHMENT_TYPES,
+  ATTACHMENT_LIMITS,
+  attachmentsProblem,
+  attachmentTypeFromName,
+} from './attachments';
 export { AgentClient, AgentClientOptions, AgentConversation, deviceId, Lazy } from './client';
 export { AgentErrorCode, LambforgeError } from './errors';
 export { DEFAULT_URL, FetchLike } from './http';

@@ -9,7 +9,15 @@ export type AgentErrorCode =
   | 'internal'
   | 'unauthorized'
   | 'bad-request'
-  | 'network';
+  | 'network'
+  // files sent with a message
+  | 'attachments-off'
+  | 'attachments-unsupported'
+  | 'attachment-invalid'
+  | 'attachment-too-large'
+  | 'attachment-limit'
+  | 'attachment-missing'
+  | 'attachment-not-uploaded';
 
 const SERVER_CODES: AgentErrorCode[] = [
   'limit-reached',
@@ -19,6 +27,13 @@ const SERVER_CODES: AgentErrorCode[] = [
   'credential-expired',
   'aborted',
   'internal',
+  'attachments-off',
+  'attachments-unsupported',
+  'attachment-invalid',
+  'attachment-too-large',
+  'attachment-limit',
+  'attachment-missing',
+  'attachment-not-uploaded',
 ];
 
 export class LambforgeError extends Error {

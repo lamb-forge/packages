@@ -14,6 +14,13 @@ export interface ChatStrings {
   pickAgent: string;
   usedTools: string;
   verifying: string;
+  /** the paperclip */
+  attach: string;
+  /** the list of picked files */
+  attached: string;
+  removeFile: string;
+  /** sent as the message when the visitor sends files without text */
+  filesOnly: string;
   errors: Record<AgentErrorCode | 'default', string>;
 }
 
@@ -30,6 +37,10 @@ const en: ChatStrings = {
   pickAgent: 'Assistant',
   usedTools: 'Used',
   verifying: 'Checking that you are human',
+  attach: 'Attach files',
+  attached: 'Attached files',
+  removeFile: 'Remove',
+  filesOnly: 'Please look at the attached files.',
   errors: {
     'limit-reached': 'This conversation is full - start a new one.',
     'cap-reached': 'The assistant is not available right now - try again later.',
@@ -41,6 +52,13 @@ const en: ChatStrings = {
     unauthorized: 'This chat is not allowed here.',
     'bad-request': 'That did not work - try again.',
     network: 'No connection - try again.',
+    'attachments-off': 'This assistant does not take files.',
+    'attachments-unsupported': 'This assistant cannot read that kind of file.',
+    'attachment-invalid': 'Only images, PDF and text files can be attached.',
+    'attachment-too-large': 'That file is too large (images 5 MB, PDF 10 MB, text 1 MB).',
+    'attachment-limit': 'At most 5 files and 15 MB in one message.',
+    'attachment-missing': 'A file was lost - attach it again.',
+    'attachment-not-uploaded': 'A file did not finish uploading - attach it again.',
     default: 'Something went wrong - try again.',
   },
 };
@@ -58,6 +76,10 @@ const bg: ChatStrings = {
   pickAgent: 'Асистент',
   usedTools: 'Използвано',
   verifying: 'Проверка, че сте човек',
+  attach: 'Прикачи файлове',
+  attached: 'Прикачени файлове',
+  removeFile: 'Премахни',
+  filesOnly: 'Моля, разгледайте прикачените файлове.',
   errors: {
     'limit-reached': 'Разговорът е пълен - започнете нов.',
     'cap-reached': 'Асистентът не е достъпен в момента - опитайте по-късно.',
@@ -69,6 +91,13 @@ const bg: ChatStrings = {
     unauthorized: 'Този чат не е разрешен тук.',
     'bad-request': 'Не се получи - опитайте отново.',
     network: 'Няма връзка - опитайте отново.',
+    'attachments-off': 'Този асистент не приема файлове.',
+    'attachments-unsupported': 'Този асистент не може да чете такъв файл.',
+    'attachment-invalid': 'Може да прикачите само изображения, PDF и текстови файлове.',
+    'attachment-too-large': 'Файлът е твърде голям (изображения 5 MB, PDF 10 MB, текст 1 MB).',
+    'attachment-limit': 'Най-много 5 файла и 15 MB в едно съобщение.',
+    'attachment-missing': 'Файл се изгуби - прикачете го отново.',
+    'attachment-not-uploaded': 'Файл не се качи докрай - прикачете го отново.',
     default: 'Нещо се обърка - опитайте отново.',
   },
 };

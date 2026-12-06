@@ -136,9 +136,15 @@ export class ChatEffects {
       action$.pipe(
         ofType(sendMessage),
         map(({ payload }) => {
-          const { agentId, conversationId, text } = payload;
+          const { agentId, conversationId, text, files } = payload;
           const c = this.conversation(agentId, conversationId);
-          return { c, events: c.send(text) };
+          // files go straight to storage first (the SDK), then the message
+          const attachments = (files ?? []).map((file) => ({
+            name: file.name,
+            mimeType: file.type || undefined,
+            data: file,
+          }));
+          return { c, events: attachments.length ? c.send(text, { attachments }) : c.send(text) };
         }),
       ),
       action$.pipe(

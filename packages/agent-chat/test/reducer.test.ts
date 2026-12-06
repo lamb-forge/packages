@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import type { AgentEvent } from '@lambforge/agents';
 
 import {
+  addFiles,
   agentEvent,
   agentsLoaded,
   chatReducer,
@@ -11,6 +12,7 @@ import {
   historyLoaded,
   initialChatState,
   pickAgent,
+  removeFile,
   runEnded,
   sendMessage,
   stop,
@@ -113,5 +115,41 @@ describe('chatReducer', () => {
       kind: 'error',
       code: 'agent-unavailable',
     });
+  });
+
+  it('files: only for an agent that takes them, checked before upload, cleared when sent', () => {
+    const file = (name: string, size: number, type = '') => new File([new Uint8Array(size)], name, { type });
+    const closed = run(
+      agentsLoaded({ agents: [{ id: 'a1', name: 'Support' }], agentId: 'a1' }),
+      addFiles([file('r.png', 10, 'image/png')]),
+    );
+    assert.deepEqual(closed.files, []);
+    assert.deepEqual(closed.notice, { kind: 'error', code: 'attachments-off' });
+
+    const open = [
+      agentsLoaded({ agents: [{ id: 'a1', name: 'Receipts', allowAttachments: true }], agentId: 'a1' }),
+    ];
+    const picked = run(...open, addFiles([file('r.png', 10, 'image/png'), file('notes.md', 5)]));
+    assert.deepEqual(picked.files.map((f) => f.name), ['r.png', 'notes.md']);
+    assert.equal(picked.notice, null);
+
+    const refused = run(...open, addFiles([file('r.png', 10, 'image/png')]), addFiles([file('a.exe', 1)]));
+    assert.deepEqual(refused.files.map((f) => f.name), ['r.png']);
+    assert.deepEqual(refused.notice, { kind: 'error', code: 'attachment-invalid' });
+    assert.equal(run(...open, addFiles([file('big.jpg', 6 * 1024 * 1024, 'image/jpeg')])).notice?.kind, 'error');
+
+    const removed = run(...open, addFiles([file('a.txt', 1), file('b.txt', 1)]), removeFile(0));
+    assert.deepEqual(removed.files.map((f) => f.name), ['b.txt']);
+
+    const files = picked.files;
+    const sent = run(
+      ...open,
+      addFiles(files),
+      sendMessage({ agentId: 'a1', conversationId: null, text: 'read', files }),
+    );
+    assert.deepEqual(sent.files, []);
+    assert.deepEqual(sent.messages[0].attachments, ['r.png', 'notes.md']);
+    // another agent starts without the picked files
+    assert.deepEqual(run(...open, addFiles(files), pickAgent('a2')).files, []);
   });
 });

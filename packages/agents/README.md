@@ -81,6 +81,34 @@ More: `client.agents()`, `client.conversations()`,
 `send(text, { credential })` for `forward` agents (your user's own token
 goes to your MCP server only, never stored).
 
+## Files with a message
+
+When the agent's owner turns on **Embed -> Visitors may attach files**, a
+message can carry images, PDFs and text files - a receipt to read, an
+invoice to check:
+
+```ts
+// browser: a File / Blob; Node: a Buffer, Uint8Array, ArrayBuffer or base64
+chat
+  .send('Read this receipt', {
+    attachments: [{ name: 'receipt.jpg', mimeType: 'image/jpeg', data: file }],
+  })
+  .subscribe(handle);
+```
+
+Each file goes straight to storage through a short-lived signed URL, then
+the message is sent with them (`createAgentAttachmentUpload`, a `PUT`,
+`sendAgentMessage(attachments)`). Upload ahead of time with
+`client.uploadAttachment(agent, file)` and send `{ attachmentIds: [id] }`.
+`mimeType` may be left out for a Blob / File with a type or a `data:` URL.
+
+Limits: images (PNG, JPEG, WebP, GIF) 5 MB, PDF 10 MB, text / CSV /
+Markdown / JSON / YAML 1 MB; at most 5 files and 15 MB a message. The
+agent's model must read the kind, or the send fails with
+`attachments-unsupported`. Stored messages list their files
+(`message.attachments`), and `EmbedAgent.allowAttachments` says whether to
+show a paperclip.
+
 ## On your MCP server: who is asking (`signed` agents)
 
 ```ts
@@ -101,5 +129,7 @@ key), the issuer, the expiry, your project and the audience.
 Failures are `LambforgeError` with a `code`: `limit-reached`,
 `cap-reached`, `agent-unavailable`, `session-expired`,
 `credential-expired`, `aborted`, `internal`, `unauthorized`,
-`bad-request`, `network`. A refused session is renewed once
+`bad-request`, `network`, and for files `attachments-off`,
+`attachments-unsupported`, `attachment-invalid`, `attachment-too-large`,
+`attachment-limit`, `attachment-missing`, `attachment-not-uploaded`. A refused session is renewed once
 automatically; a message is never resent.

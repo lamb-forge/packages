@@ -22,6 +22,13 @@ export interface ChatStrings {
   pickAgent: string;
   usedTools: string;
   verifying: string;
+  /** the paperclip (agents that take files) */
+  attach: string;
+  /** the list of picked files */
+  attached: string;
+  removeFile: string;
+  /** sent as the message when the visitor sends files without text */
+  filesOnly: string;
   errors: Record<AgentErrorCode | 'default', string>;
 }
 
@@ -102,6 +109,10 @@ export declare class LambforgeAgentChat extends HTMLElement {
   pick(agentId: string): void;
   /** Start a new conversation. */
   startOver(): void;
+  /** Add files to the next message (agents whose owner allows files). */
+  attach(files: File[] | FileList | null | undefined): void;
+  /** Remove a picked file (by its position). */
+  detach(index: number): void;
   /** Open or close the drawer. */
   setOpen(open: boolean): void;
 

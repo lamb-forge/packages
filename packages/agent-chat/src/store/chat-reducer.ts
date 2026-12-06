@@ -1,7 +1,9 @@
 import type { AgentEvent } from '@lambforge/agents';
+import { attachmentsProblem } from '@lambforge/agents';
 import { on, reducer } from 'ts-action';
 
 import {
+  addFiles,
   agentEvent,
   agentsLoaded,
   connecting,
@@ -9,6 +11,7 @@ import {
   historyLoaded,
   newConversation,
   pickAgent,
+  removeFile,
   runEnded,
   sendMessage,
   shown,
@@ -18,7 +21,14 @@ import {
 import { ChatState, initialChatState, toMessage } from './chat-state';
 
 const LOCAL_ID = /^local:/;
-const empty = { conversationId: null, messages: [], answering: false, live: null, notice: null };
+const empty = {
+  conversationId: null,
+  messages: [],
+  answering: false,
+  live: null,
+  notice: null,
+  files: [] as File[],
+};
 
 export const chatReducer = reducer<ChatState>(
   initialChatState,
@@ -66,10 +76,33 @@ export const chatReducer = reducer<ChatState>(
     // shown at once; replaced by the stored copy when it arrives
     messages: [
       ...s.messages,
-      { id: `local:${s.messages.length}`, role: 'user', text: payload.text, tools: [] },
+      {
+        id: `local:${s.messages.length}`,
+        role: 'user',
+        text: payload.text,
+        tools: [],
+        attachments: (payload.files ?? []).map((f) => f.name),
+      },
     ],
+    files: [],
     answering: true,
     notice: { kind: 'busy', what: 'thinking' },
+  })),
+  on(addFiles, (s, { payload }): ChatState => {
+    // the agent's owner decides (Embed -> Visitors may attach files); the
+    // server refuses too, this only says so before anything is uploaded
+    const agent = s.agents.find((a) => a.id === s.agentId);
+    if (!agent?.allowAttachments) return { ...s, notice: { kind: 'error', code: 'attachments-off' } };
+    const files = [...s.files, ...payload];
+    const problem = attachmentsProblem(files);
+    // a refused pick keeps the files already chosen
+    if (problem) return { ...s, notice: { kind: 'error', code: problem } };
+    return { ...s, files, notice: s.notice?.kind === 'error' ? null : s.notice };
+  }),
+  on(removeFile, (s, { payload }) => ({
+    ...s,
+    files: s.files.filter((_, i) => i !== payload),
+    notice: s.notice?.kind === 'error' ? null : s.notice,
   })),
   on(agentEvent, (s, { payload }) => withEvent(s, payload)),
   on(runEnded, (s) => ({

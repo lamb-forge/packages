@@ -76,6 +76,15 @@ the `launcher` slot replaces the button's icon. Editors that read
 `@customElement` JSDoc (web-component-analyzer, lit-plugin) autocomplete
 all of them.
 
+Files: when the agent's owner turns on **Embed -> Visitors may attach
+files**, the chat shows a paperclip. Visitors pick images, PDFs or text
+files (or paste a picture), see them under the input and can remove one
+before sending. The files go straight to storage, then the message is sent.
+Agents without the switch show no paperclip, and the server refuses their
+files anyway. The limits are those of the API: images 5 MB, PDF 10 MB, text
+1 MB, 5 files and 15 MB a message. `el.attach(files)` adds files from your
+own code. Parts: `attach`, `files`, `file`.
+
 Answers render a safe markdown subset (paragraphs, lists, code, bold,
 italics, http(s) links); an answer can never inject HTML.
 

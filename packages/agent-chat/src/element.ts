@@ -1,4 +1,4 @@
-import { AgentClient, SessionToken } from '@lambforge/agents';
+import { ACCEPTED_ATTACHMENT_TYPES, AgentClient, SessionToken } from '@lambforge/agents';
 import { Component } from '@rhtml/component';
 import { html, LitElement, property, svg, unsafeCSS } from '@rxdi/lit-html';
 import { defer, Observable } from 'rxjs';
@@ -6,6 +6,7 @@ import { finalize } from 'rxjs/operators';
 
 import { renderMarkdown } from './markdown';
 import {
+  addFiles,
   ChatAction,
   ChatMessage,
   ChatState,
@@ -13,6 +14,7 @@ import {
   newConversation,
   Notice,
   pickAgent,
+  removeFile,
   sendMessage,
   shown,
   stop,
@@ -30,6 +32,9 @@ export type Reader<T extends unknown[], R> = (deps: T) => R;
 const ICON_CHAT = svg`<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>`;
 const ICON_CLOSE = svg`<path d="M18 6 6 18M6 6l12 12"/>`;
 const ICON_NEW = svg`<path d="M12 5v14M5 12h14"/>`;
+const ICON_ATTACH = svg`<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>`;
+/** what the file picker offers (the API's types, plus extensions browsers may not map) */
+const ACCEPT = [...ACCEPTED_ATTACHMENT_TYPES, '.md', '.csv', '.yaml', '.yml', '.json', '.txt'].join(',');
 const icon = (paths: unknown) =>
   html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 
@@ -83,6 +88,9 @@ const icon = (paths: unknown) =>
  * @csspart status
  * @csspart composer
  * @csspart input
+ * @csspart attach - the paperclip (agents that take files)
+ * @csspart files - the files picked for the next message
+ * @csspart file - one of them
  * @csspart send
  *
  * @cssprop --lf-chat-accent - buttons, the visitor's bubbles (#4f46e5)
@@ -251,15 +259,39 @@ export class LambforgeAgentChat extends LitElement {
 
   // ------------------------------------------------------------ actions
 
-  /** Send a message to the selected agent. */
+  /** Send a message (with the picked files) to the selected agent. */
   send(text: string): Reader<[ChatState], void> {
     return ([state]) => {
-      const clean = String(text ?? '').trim();
+      const files = state.files;
+      // files alone still need a message: the API takes none without text
+      const clean = String(text ?? '').trim() || (files.length ? this.t.filesOnly : '');
       if (!clean || state.answering || !state.agentId) return;
       this.dispatch(
-        sendMessage({ agentId: state.agentId, conversationId: state.conversationId, text: clean }),
+        sendMessage({
+          agentId: state.agentId,
+          conversationId: state.conversationId,
+          text: clean,
+          ...(files.length ? { files } : {}),
+        }),
       );
     };
+  }
+
+  /** Files for the next message (the reducer refuses what the API would). */
+  attach(files: File[] | FileList | null | undefined) {
+    const list = Array.from(files ?? []);
+    if (list.length) this.dispatch(addFiles(list));
+  }
+
+  detach(index: number) {
+    this.dispatch(removeFile(index));
+  }
+
+  private onPaste(ev: ClipboardEvent, allowed: boolean) {
+    const files = Array.from(ev.clipboardData?.files ?? []);
+    if (!allowed || !files.length) return;
+    ev.preventDefault();
+    this.attach(files);
   }
 
   /** Stop the answer in progress. */
@@ -361,6 +393,7 @@ export class LambforgeAgentChat extends LitElement {
     const drawer = this.mode === 'drawer';
     const agent = state.agents.find((a) => a.id === state.agentId) ?? null;
     const title = this.heading || agent?.name || t.title;
+    const canAttach = !!agent?.allowAttachments;
     const live = state.live?.text ? state.live : null;
     // the answer being written replaces "thinking"
     const notice = live && state.notice?.kind === 'busy' ? null : state.notice;
@@ -433,7 +466,44 @@ export class LambforgeAgentChat extends LitElement {
           part="status"
           role="status"
         >${this.noticeText(notice)}</div>
+        ${canAttach && state.files.length
+          ? html`<ul class="files" part="files" aria-label=${t.attached}>
+              ${state.files.map(
+                (f, i) => html`<li class="file" part="file">
+                  <span class="file-name" title=${f.name}>${f.name}</span>
+                  <button type="button" class="file-remove" aria-label=${`${t.removeFile}: ${f.name}`} @click=${() => this.detach(i)}>
+                    ${icon(ICON_CLOSE)}
+                  </button>
+                </li>`,
+              )}
+            </ul>`
+          : ''}
         <form part="composer" @submit=${(ev: Event) => this.submit(ev, state)}>
+          ${canAttach
+            ? html`<input
+                  class="file-input"
+                  type="file"
+                  multiple
+                  accept=${ACCEPT}
+                  hidden
+                  @change=${(ev: Event) => {
+                    const input = ev.target as HTMLInputElement;
+                    this.attach(input.files);
+                    input.value = '';
+                  }}
+                />
+                <button
+                  class="icon attach"
+                  part="attach"
+                  type="button"
+                  title=${t.attach}
+                  aria-label=${t.attach}
+                  ?disabled=${state.answering}
+                  @click=${() => this.shadowRoot?.querySelector<HTMLInputElement>('.file-input')?.click()}
+                >
+                  ${icon(ICON_ATTACH)}
+                </button>`
+            : ''}
           <label class="sr-only" for="lf-input">${t.placeholder}</label>
           <textarea
             id="lf-input"
@@ -442,6 +512,7 @@ export class LambforgeAgentChat extends LitElement {
             placeholder=${t.placeholder}
             @keydown=${(ev: KeyboardEvent) => this.onInputKey(ev, state)}
             @input=${(ev: Event) => this.autosize(ev.target as HTMLTextAreaElement)}
+            @paste=${(ev: ClipboardEvent) => this.onPaste(ev, canAttach && !state.answering)}
           ></textarea>
           <button class="send" part="send" type="submit" aria-label=${state.answering ? t.stop : t.send}>
             ${state.answering ? t.stop : t.send}
@@ -453,7 +524,9 @@ export class LambforgeAgentChat extends LitElement {
 
   private bubble(m: ChatMessage) {
     if (m.role === 'user') {
-      return html`<div class="msg user" part="message user">${m.text}</div>`;
+      return html`<div class="msg user" part="message user">${m.text}${m.attachments?.length
+        ? html`<div class="msg-files">${m.attachments.map((name) => html`<span class="msg-file">${name}</span>`)}</div>`
+        : ''}</div>`;
     }
     return html`<div class="msg assistant" part="message assistant">
       ${renderMarkdown(m.text)}

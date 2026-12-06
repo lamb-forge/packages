@@ -33,7 +33,13 @@ export interface RunTarget {
   conversationId: string | null;
 }
 /** The visitor sends a message (shown at once; the run effect sends it). */
-export const sendMessage = action('[chat] send', payload<RunTarget & { text: string }>());
+export const sendMessage = action(
+  '[chat] send',
+  payload<RunTarget & { text: string; files?: File[] }>(),
+);
+/** The visitor picked files for the next message (checked by the reducer). */
+export const addFiles = action('[chat] add files', payload<File[]>());
+export const removeFile = action('[chat] remove file', payload<number>());
 /** Follow an answer that was already running (a page reload). */
 export const resume = action(
   '[chat] resume',
@@ -54,6 +60,8 @@ export type ChatAction = ReturnType<
   | typeof historyLoaded
   | typeof newConversation
   | typeof sendMessage
+  | typeof addFiles
+  | typeof removeFile
   | typeof resume
   | typeof agentEvent
   | typeof runEnded

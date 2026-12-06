@@ -86,3 +86,24 @@ key (`AGENT_TURNSTILE_HOSTNAMES`) plus the key's own sites.
 errors in bg, picker + restored history, Escape, no session), and a
 headless-Chromium smoke of `dist/agent-chat.js` (inline + script-tag drawer,
 token-url failure).
+
+## Files (0.0.7, feature chat-attachments)
+
+- Store: `ChatState.files` holds the files picked for the next message, and
+  `ChatMessage.attachments` the names sent with one. `addFiles` checks the
+  agent's `allowAttachments` (`attachments-off` otherwise) and the API's
+  limits (`attachmentsProblem` from `@lambforge/agents`). A refused pick
+  keeps the files already chosen. `removeFile`. `sendMessage` carries the
+  files and clears them; another agent or a new conversation drops them.
+- Effects: `run$` sends `c.send(text, { attachments })`, so the SDK uploads
+  each file and then sends the message. An upload failure ends the run with
+  its error code.
+- Element: the paperclip, a hidden file input (`accept` = the API's types
+  plus .md/.csv/.yaml/.json/.txt) and pasted images appear only for an
+  agent with `allowAttachments`. Chips with Remove go above the composer,
+  and file names show on the visitor's bubble. Files without text send
+  `strings.filesOnly`, because the API takes no empty message. Seven new
+  error strings (en, bg). Public: `attach(files)`, `detach(index)`, and the
+  parts `attach`, `files`, `file`.
+- Tests: `reducer.test.ts` "files: ..." and `chat.test.ts` "files: ...".
+

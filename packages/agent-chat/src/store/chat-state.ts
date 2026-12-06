@@ -6,6 +6,8 @@ export interface ChatMessage {
   text: string;
   /** distinct tool names the answer used */
   tools: string[];
+  /** names of the files sent with the message */
+  attachments: string[];
 }
 
 export type Notice =
@@ -32,6 +34,8 @@ export interface ChatState {
   /** the answer being written; replaced by the stored message */
   live: LiveAnswer | null;
   notice: Notice | null;
+  /** files picked for the next message (agents with allowAttachments) */
+  files: File[];
 }
 
 export const initialChatState: ChatState = {
@@ -43,11 +47,18 @@ export const initialChatState: ChatState = {
   answering: false,
   live: null,
   notice: null,
+  files: [],
 };
 
 export function toMessage(m: AgentMessage): ChatMessage {
   const tools = (m.toolCalls ?? [])
     .map((c) => c?.name)
     .filter((n): n is string => !!n);
-  return { id: m.id, role: m.role, text: m.text ?? '', tools: Array.from(new Set(tools)) };
+  return {
+    id: m.id,
+    role: m.role,
+    text: m.text ?? '',
+    tools: Array.from(new Set(tools)),
+    attachments: (m.attachments ?? []).map((a) => a.name),
+  };
 }

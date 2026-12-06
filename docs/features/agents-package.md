@@ -41,3 +41,22 @@ verification (good + 8 refusals).
 element works with `forward` agents unchanged; `false` turns it off, an
 explicit `send(text, { credential })` wins.
 
+## Files with a message (feature chat-attachments, 0.0.5)
+
+- `src/attachments.ts`: `attachmentBytes` turns a Blob, Buffer, Uint8Array,
+  ArrayBuffer or base64 string (a `data:` URL too) into bytes plus a size;
+  `putAttachment$` PUTs them to the signed URL and fails with `network` on a
+  non-2xx.
+- `AgentClient.uploadAttachment(agent, file)` calls
+  `createAgentAttachmentUpload` and then the PUT. `send(text, { attachments,
+  attachmentIds })` uploads one file at a time (the order is kept) and then
+  sends `sendAgentMessage(attachments)`; a failed upload stops the send
+  before anything is stored.
+- Types: `AttachmentInput`, `AttachmentUpload`, `MessageAttachment`,
+  `EmbedAgent.allowAttachments`, `AgentEmbedSettings.allowAttachments` and
+  `maxMessageLength`. Seven new error codes (`attachments-*`,
+  `attachment-*`).
+- Test: `test/attachments.test.ts` (6 tests, storage faked through the
+  `fetch` option). Server side: graphql-server
+  docs/features/chat-attachments.md.
+

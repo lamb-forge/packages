@@ -6,6 +6,8 @@ export interface EmbedAgent {
   description?: string | null;
   welcome?: string | null;
   suggestions?: string[] | null;
+  /** visitors may attach files (`send(text, { attachments })`) */
+  allowAttachments?: boolean | null;
 }
 
 export interface SessionToken {
@@ -20,10 +22,45 @@ export interface AgentToolCall {
   status?: string | null;
 }
 
+/** A file sent with a visitor's message. */
+export interface MessageAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+}
+
+/**
+ * A file to send with a message: images (PNG, JPEG, WebP, GIF; 5 MB),
+ * PDF (10 MB), text / CSV / Markdown / JSON (1 MB) - at most 5 files and
+ * 15 MB a message. The agent must allow attachments and its model must
+ * read the kind (an `attachments-unsupported` error says when not).
+ */
+export interface AttachmentInput {
+  name: string;
+  /** required unless `data` is a Blob / File that has a type */
+  mimeType?: string;
+  /** the bytes: a Blob / File (browser), a Buffer / Uint8Array /
+      ArrayBuffer (Node and browser) or a base64 string */
+  data: Blob | ArrayBuffer | Uint8Array | string;
+}
+
+/** A signed upload slot (createAgentAttachmentUpload). */
+export interface AttachmentUpload {
+  id: string;
+  uploadUrl: string;
+  method: string;
+  contentType: string;
+  expiresAt: string;
+  maxBytes: number;
+}
+
 export interface AgentMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  /** user messages: the files sent with it */
+  attachments?: MessageAttachment[] | null;
   toolCalls?: AgentToolCall[] | null;
   createdAt?: string | null;
 }
@@ -83,6 +120,10 @@ export interface AgentEmbedSettings {
   suggestions?: string[];
   showToolDetails?: boolean;
   maxMessagesPerConversation?: number;
+  /** longest visitor message in characters (capped by the plan and model) */
+  maxMessageLength?: number;
+  /** visitors may send files with a message */
+  allowAttachments?: boolean;
   retentionDays?: number;
 }
 

@@ -172,5 +172,25 @@ textarea:focus-visible { outline: 2px solid var(--_accent); outline-offset: 0; b
   padding: 0 14px; height: 40px; font-weight: 600;
 }
 .send:disabled { opacity: 0.5; cursor: default; }
+.attach { flex: none; height: 40px; }
+.attach:disabled { opacity: 0.5; cursor: default; }
+.files {
+  list-style: none; margin: 0; padding: 8px 12px 0; display: flex; flex-wrap: wrap; gap: 6px;
+  border-top: 1px solid var(--_border);
+}
+.file {
+  display: inline-flex; align-items: center; gap: 2px; max-width: 100%;
+  border: 1px solid var(--_border); border-radius: 999px; padding: 2px 2px 2px 10px; font-size: 13px;
+}
+.file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
+.file-remove {
+  border: 0; background: transparent; color: var(--_muted); width: 22px; height: 22px;
+  border-radius: 999px; display: grid; place-items: center; padding: 0;
+}
+.file-remove:hover, .file-remove:focus-visible { background: var(--_bot-bg); color: var(--_fg); }
+.file-remove svg { width: 14px; height: 14px; }
+.files + form { border-top: 0; }
+.msg-files { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.msg-file { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: rgba(255,255,255,0.2); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 `;
