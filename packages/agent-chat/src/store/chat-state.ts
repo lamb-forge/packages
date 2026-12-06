@@ -1,4 +1,4 @@
-import type { AgentErrorCode, AgentMessage, EmbedAgent } from '@lambforge/agents';
+import type { AgentErrorCode, AgentMessage, EmbedAgent, FeedbackRating } from '@lambforge/agents';
 
 export interface ChatMessage {
   id: string;
@@ -8,6 +8,8 @@ export interface ChatMessage {
   tools: string[];
   /** names of the files sent with the message */
   attachments: string[];
+  /** assistant messages: the visitor's rating */
+  feedback: FeedbackRating | null;
 }
 
 export type Notice =
@@ -36,6 +38,8 @@ export interface ChatState {
   notice: Notice | null;
   /** files picked for the next message (agents with allowAttachments) */
   files: File[];
+  /** the answer whose "what was wrong" box is open (after a thumbs down) */
+  commentFor: string | null;
 }
 
 export const initialChatState: ChatState = {
@@ -48,6 +52,7 @@ export const initialChatState: ChatState = {
   live: null,
   notice: null,
   files: [],
+  commentFor: null,
 };
 
 export function toMessage(m: AgentMessage): ChatMessage {
@@ -60,5 +65,6 @@ export function toMessage(m: AgentMessage): ChatMessage {
     text: m.text ?? '',
     tools: Array.from(new Set(tools)),
     attachments: (m.attachments ?? []).map((a) => a.name),
+    feedback: m.feedback?.rating ?? null,
   };
 }

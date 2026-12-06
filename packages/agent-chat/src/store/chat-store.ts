@@ -30,6 +30,7 @@ export class ChatStore {
         effects.select$,
         effects.run$,
         effects.abort$,
+        effects.rate$,
         effects.failures$,
         effects.connect$,
       ),

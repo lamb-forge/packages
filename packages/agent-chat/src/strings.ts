@@ -21,6 +21,14 @@ export interface ChatStrings {
   removeFile: string;
   /** sent as the message when the visitor sends files without text */
   filesOnly: string;
+  /** thumbs on an answer (agents that take ratings) */
+  helpful: string;
+  notHelpful: string;
+  /** the box after a thumbs down */
+  whatWentWrong: string;
+  sendFeedback: string;
+  skipFeedback: string;
+  thanks: string;
   errors: Record<AgentErrorCode | 'default', string>;
 }
 
@@ -41,6 +49,12 @@ const en: ChatStrings = {
   attached: 'Attached files',
   removeFile: 'Remove',
   filesOnly: 'Please look at the attached files.',
+  helpful: 'Helpful',
+  notHelpful: 'Not helpful',
+  whatWentWrong: 'What was wrong? (optional)',
+  sendFeedback: 'Send',
+  skipFeedback: 'Skip',
+  thanks: 'Thanks for the feedback',
   errors: {
     'limit-reached': 'This conversation is full - start a new one.',
     'cap-reached': 'The assistant is not available right now - try again later.',
@@ -80,6 +94,12 @@ const bg: ChatStrings = {
   attached: 'Прикачени файлове',
   removeFile: 'Премахни',
   filesOnly: 'Моля, разгледайте прикачените файлове.',
+  helpful: 'Полезно',
+  notHelpful: 'Не е полезно',
+  whatWentWrong: 'Какво не беше наред? (по желание)',
+  sendFeedback: 'Изпрати',
+  skipFeedback: 'Пропусни',
+  thanks: 'Благодарим за отзива',
   errors: {
     'limit-reached': 'Разговорът е пълен - започнете нов.',
     'cap-reached': 'Асистентът не е достъпен в момента - опитайте по-късно.',

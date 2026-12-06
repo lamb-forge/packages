@@ -8,6 +8,8 @@ export interface EmbedAgent {
   suggestions?: string[] | null;
   /** visitors may attach files (`send(text, { attachments })`) */
   allowAttachments?: boolean | null;
+  /** visitors may rate answers (`conversation.rate(...)`) */
+  allowFeedback?: boolean | null;
 }
 
 export interface SessionToken {
@@ -62,7 +64,17 @@ export interface AgentMessage {
   /** user messages: the files sent with it */
   attachments?: MessageAttachment[] | null;
   toolCalls?: AgentToolCall[] | null;
+  /** assistant messages: the visitor's rating, if any */
+  feedback?: MessageFeedback | null;
   createdAt?: string | null;
+}
+
+export type FeedbackRating = 'up' | 'down';
+
+export interface MessageFeedback {
+  rating: FeedbackRating;
+  /** thumbs down only */
+  comment?: string | null;
 }
 
 export interface ConversationSummary {
@@ -124,6 +136,8 @@ export interface AgentEmbedSettings {
   maxMessageLength?: number;
   /** visitors may send files with a message */
   allowAttachments?: boolean;
+  /** visitors may rate answers; default on */
+  allowFeedback?: boolean;
   retentionDays?: number;
 }
 

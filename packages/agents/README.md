@@ -81,6 +81,19 @@ More: `client.agents()`, `client.conversations()`,
 `send(text, { credential })` for `forward` agents (your user's own token
 goes to your MCP server only, never stored).
 
+## Ratings
+
+```ts
+const c = client.agent('Support').conversation(conversationId);
+c.rate(answerId, 'up').subscribe();
+c.rate(answerId, 'down', 'The total was wrong').subscribe(); // comment: thumbs down only
+c.rate(answerId, null).subscribe(); // take it back
+```
+
+`answerId` is the `id` of an assistant `message` event (or of a message in
+`history()`, which also carries `feedback`). An agent with
+`allowFeedback: false` refuses ratings.
+
 ## Files with a message
 
 When the agent's owner turns on **Embed -> Visitors may attach files**, a

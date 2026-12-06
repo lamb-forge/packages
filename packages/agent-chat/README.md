@@ -76,6 +76,12 @@ the `launcher` slot replaces the button's icon. Editors that read
 `@customElement` JSDoc (web-component-analyzer, lit-plugin) autocomplete
 all of them.
 
+Ratings: every answer gets a thumbs up / down (the same thumb again takes
+it back). A thumbs down opens a short optional "what was wrong" box. The
+owner reads them in Conversations and Usage, and can switch them off in
+**Embed -> Visitors may rate answers**. Parts: `rate`, `thumb-up`,
+`thumb-down`, `feedback-comment`.
+
 Files: when the agent's owner turns on **Embed -> Visitors may attach
 files**, the chat shows a paperclip. Visitors pick images, PDFs or text
 files (or paste a picture), see them under the input and can remove one

@@ -8,12 +8,14 @@ import { renderMarkdown } from './markdown';
 import {
   addFiles,
   ChatAction,
+  closeComment,
   ChatMessage,
   ChatState,
   ChatStore,
   newConversation,
   Notice,
   pickAgent,
+  rate,
   removeFile,
   sendMessage,
   shown,
@@ -32,6 +34,8 @@ export type Reader<T extends unknown[], R> = (deps: T) => R;
 const ICON_CHAT = svg`<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>`;
 const ICON_CLOSE = svg`<path d="M18 6 6 18M6 6l12 12"/>`;
 const ICON_NEW = svg`<path d="M12 5v14M5 12h14"/>`;
+const ICON_UP = svg`<path d="M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>`;
+const ICON_DOWN = svg`<path d="M17 14V2M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>`;
 const ICON_ATTACH = svg`<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>`;
 /** what the file picker offers (the API's types, plus extensions browsers may not map) */
 const ACCEPT = [...ACCEPTED_ATTACHMENT_TYPES, '.md', '.csv', '.yaml', '.yml', '.json', '.txt'].join(',');
@@ -92,6 +96,10 @@ const icon = (paths: unknown) =>
  * @csspart files - the files picked for the next message
  * @csspart file - one of them
  * @csspart send
+ * @csspart rate - the thumbs under an answer
+ * @csspart thumb-up
+ * @csspart thumb-down
+ * @csspart feedback-comment - the "what was wrong" box after a thumbs down
  *
  * @cssprop --lf-chat-accent - buttons, the visitor's bubbles (#4f46e5)
  * @cssprop --lf-chat-accent-fg
@@ -455,7 +463,7 @@ export class LambforgeAgentChat extends LitElement {
           aria-relevant="additions"
           aria-busy=${String(!!live)}
         >
-          ${state.messages.length ? state.messages.map((m) => this.bubble(m)) : this.intro(state)}
+          ${state.messages.length ? state.messages.map((m) => this.bubble(m, state)) : this.intro(state)}
           ${live
             ? html`<div class="msg assistant live" part="message assistant live">${renderMarkdown(live.text)}</div>`
             : ''}
@@ -522,7 +530,64 @@ export class LambforgeAgentChat extends LitElement {
     `;
   }
 
-  private bubble(m: ChatMessage) {
+  /**
+   * Rate an answer: the same thumb again clears it. Only stored answers of
+   * an agent that takes ratings (plan 51 §15 #7).
+   */
+  rateAnswer(m: ChatMessage, rating: 'up' | 'down', comment?: string): Reader<[ChatState], void> {
+    return ([state]) => {
+      if (!state.agentId || !state.conversationId) return;
+      const next = comment === undefined && m.feedback === rating ? null : rating;
+      this.dispatch(
+        rate({
+          agentId: state.agentId,
+          conversationId: state.conversationId,
+          messageId: m.id,
+          rating: next,
+          ...(comment !== undefined ? { comment } : {}),
+          previous: m.feedback,
+        }),
+      );
+    };
+  }
+
+  private sendComment(ev: Event, m: ChatMessage, state: ChatState) {
+    ev.preventDefault();
+    const input = (ev.target as HTMLFormElement).querySelector('input');
+    const text = input?.value.trim() ?? '';
+    if (!text) {
+      this.dispatch(closeComment());
+      return;
+    }
+    this.rateAnswer(m, 'down', text)([state]);
+  }
+
+  private feedback(m: ChatMessage, state: ChatState) {
+    const agent = state.agents.find((a) => a.id === state.agentId);
+    if (agent?.allowFeedback === false || m.id.startsWith('local:') || !state.conversationId) return '';
+    const t = this.t;
+    return html`
+      <div class="rate" part="rate">
+        <button type="button" class="thumb ${m.feedback === 'up' ? 'on' : ''}" part="thumb-up"
+          title=${t.helpful} aria-label=${t.helpful} aria-pressed=${m.feedback === 'up' ? 'true' : 'false'}
+          @click=${() => this.rateAnswer(m, 'up')([state])}>${icon(ICON_UP)}</button>
+        <button type="button" class="thumb ${m.feedback === 'down' ? 'on' : ''}" part="thumb-down"
+          title=${t.notHelpful} aria-label=${t.notHelpful} aria-pressed=${m.feedback === 'down' ? 'true' : 'false'}
+          @click=${() => this.rateAnswer(m, 'down')([state])}>${icon(ICON_DOWN)}</button>
+        ${m.feedback && state.commentFor !== m.id ? html`<span class="thanks" aria-live="polite">${t.thanks}</span>` : ''}
+      </div>
+      ${state.commentFor === m.id
+        ? html`<form class="comment" part="feedback-comment" @submit=${(ev: Event) => this.sendComment(ev, m, state)}>
+            <input type="text" maxlength="1000" placeholder=${t.whatWentWrong} aria-label=${t.whatWentWrong}
+              @keydown=${(ev: KeyboardEvent) => ev.key === 'Escape' && this.dispatch(closeComment())} />
+            <button type="submit">${t.sendFeedback}</button>
+            <button type="button" class="skip" @click=${() => this.dispatch(closeComment())}>${t.skipFeedback}</button>
+          </form>`
+        : ''}
+    `;
+  }
+
+  private bubble(m: ChatMessage, state: ChatState) {
     if (m.role === 'user') {
       return html`<div class="msg user" part="message user">${m.text}${m.attachments?.length
         ? html`<div class="msg-files">${m.attachments.map((name) => html`<span class="msg-file">${name}</span>`)}</div>`
@@ -531,7 +596,8 @@ export class LambforgeAgentChat extends LitElement {
     return html`<div class="msg assistant" part="message assistant">
       ${renderMarkdown(m.text)}
       ${m.tools.length ? html`<div class="tools">${this.t.usedTools}: ${m.tools.join(', ')}</div>` : ''}
-    </div>`;
+    </div>
+    ${this.feedback(m, state)}`;
   }
 
   private intro(state: ChatState) {

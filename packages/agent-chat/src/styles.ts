@@ -129,6 +129,26 @@ header select {
 @keyframes lf-caret { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .msg.live > :last-child::after { animation: none; } }
 .tools { font-size: 12px; color: var(--_muted); margin-top: 4px; }
+.rate { display: flex; align-items: center; gap: 2px; margin-top: -6px; }
+.thumb {
+  border: 0; background: transparent; color: var(--_muted);
+  width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; cursor: pointer;
+}
+.thumb svg { width: 14px; height: 14px; }
+.thumb:hover, .thumb:focus-visible { background: var(--_bot-bg); color: var(--_fg); }
+.thumb.on { color: var(--_accent); }
+.thanks { font-size: 12px; color: var(--_muted); margin-left: 4px; }
+.comment { display: flex; gap: 6px; align-items: center; max-width: 85%; }
+.comment input {
+  flex: 1; min-width: 0; font: inherit; font-size: 13px; color: var(--_fg); background: var(--_bg);
+  border: 1px solid var(--_border); border-radius: 8px; padding: 6px 8px;
+}
+.comment button {
+  border: 1px solid var(--_border); background: transparent; color: var(--_fg);
+  border-radius: 8px; padding: 5px 9px; font-size: 13px; cursor: pointer;
+}
+.comment button[type='submit'] { border-color: var(--_accent); color: var(--_accent); }
+.comment .skip { color: var(--_muted); }
 
 .welcome { color: var(--_muted); }
 .suggestions { display: flex; flex-wrap: wrap; gap: 6px; }

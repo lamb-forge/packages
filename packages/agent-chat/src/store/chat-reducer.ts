@@ -5,12 +5,15 @@ import { on, reducer } from 'ts-action';
 import {
   addFiles,
   agentEvent,
+  closeComment,
   agentsLoaded,
   connecting,
   failed,
   historyLoaded,
   newConversation,
   pickAgent,
+  rate,
+  rateFailed,
   removeFile,
   runEnded,
   sendMessage,
@@ -28,6 +31,7 @@ const empty = {
   live: null,
   notice: null,
   files: [] as File[],
+  commentFor: null,
 };
 
 export const chatReducer = reducer<ChatState>(
@@ -82,6 +86,7 @@ export const chatReducer = reducer<ChatState>(
         text: payload.text,
         tools: [],
         attachments: (payload.files ?? []).map((f) => f.name),
+        feedback: null,
       },
     ],
     files: [],
@@ -111,6 +116,25 @@ export const chatReducer = reducer<ChatState>(
     live: null,
     notice: s.notice?.kind === 'busy' ? null : s.notice,
   })),
+  on(rate, (s, { payload }) => ({
+    ...s,
+    messages: s.messages.map((m) =>
+      m.id === payload.messageId ? { ...m, feedback: payload.rating } : m,
+    ),
+    // a fresh thumbs down asks what was wrong; a comment or anything else closes it
+    commentFor:
+      payload.rating === 'down' && payload.comment === undefined && payload.previous !== 'down'
+        ? payload.messageId
+        : null,
+  })),
+  on(rateFailed, (s, { payload }) => ({
+    ...s,
+    messages: s.messages.map((m) =>
+      m.id === payload.messageId ? { ...m, feedback: payload.previous } : m,
+    ),
+    commentFor: s.commentFor === payload.messageId ? null : s.commentFor,
+  })),
+  on(closeComment, (s) => ({ ...s, commentFor: null })),
   on(stop, (s) => ({ ...s, answering: false, live: null, notice: { kind: 'info', what: 'stopped' } })),
 );
 

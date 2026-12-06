@@ -377,3 +377,33 @@ describe('Lambforge skills and knowledge (plan 52 S3)', () => {
     assert.deepEqual(calls[1].variables, { agentId: 'a1', skills: [{ skillId: 's1', mode: 'auto' }] });
   });
 });
+
+describe('feedback (plan 51 §15 #7)', () => {
+  it('rate sends the conversation, message and rating; a comment only with a thumbs down', async () => {
+    const { fetch, calls } = fakeFetch(() => ({ data: { rateAgentMessage: true } }));
+    const client = new AgentClient({
+      fetch,
+      WebSocket: false,
+      getToken: async () => ({ token: 'S', expiresAt: null }),
+    });
+    const conversation = client.agent('Support').conversation('c1');
+    assert.equal(await firstValueFrom(conversation.rate('m1', 'down', 'wrong total')), true);
+    await firstValueFrom(conversation.rate('m1', 'up', 'ignored'));
+    await firstValueFrom(conversation.rate('m1', null));
+    assert.deepEqual(
+      calls.map((c) => c.variables),
+      [
+        { conversationId: 'c1', messageId: 'm1', rating: 'down', comment: 'wrong total' },
+        { conversationId: 'c1', messageId: 'm1', rating: 'up' },
+        { conversationId: 'c1', messageId: 'm1', rating: null },
+      ],
+    );
+    assert.equal(op(calls[0].query), 'rateAgentMessage');
+  });
+
+  it('rate needs a conversation first', async () => {
+    const { fetch } = fakeFetch(() => ({ data: {} }));
+    const client = new AgentClient({ fetch, WebSocket: false, getToken: async () => ({ token: 'S' }) });
+    await assert.rejects(firstValueFrom(client.agent('Support').conversation().rate('m1', 'up')), /send a message first/);
+  });
+});

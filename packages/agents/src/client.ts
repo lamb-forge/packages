@@ -38,6 +38,7 @@ import {
   ConversationDetail,
   ConversationSummary,
   EmbedAgent,
+  FeedbackRating,
   SentMessage,
   SessionToken,
 } from './types';
@@ -516,6 +517,33 @@ export class AgentConversation {
       DOCS.conversation,
       { id: this.id },
       'agentConversation',
+    );
+  }
+
+  /**
+   * Rate an answer of this conversation: `'up'`, `'down'` (with an
+   * optional comment on what was wrong, max 1000 characters) or `null` to
+   * clear it. Rating again replaces the earlier rating.
+   */
+  rate(
+    messageId: string,
+    rating: FeedbackRating | null,
+    comment?: string,
+  ): Observable<boolean> {
+    if (!this.id) {
+      return throwError(
+        () => new LambforgeError('No conversation yet - send a message first', 'bad-request'),
+      );
+    }
+    return this.client.call$<boolean>(
+      DOCS.rate,
+      {
+        conversationId: this.id,
+        messageId,
+        rating,
+        ...(rating === 'down' && comment ? { comment } : {}),
+      },
+      'rateAgentMessage',
     );
   }
 
