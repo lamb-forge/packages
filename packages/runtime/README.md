@@ -58,6 +58,34 @@ const done = trackWork(); /* ... */ done();   // by hand
 The pod is still stopped at its grace period (the function timeout + 10 s):
 raise the function timeout for long jobs.
 
+## Logs (`log`)
+
+Every line a lambda prints shows on the project's Logs page. A line that is
+one JSON object is split into fields: `_msg` is the text, `level` the level,
+every other key a field you can filter on.
+
+```ts
+import { log } from '@lambforge/runtime';
+
+log.info('order paid', { orderId, amount });
+log.error('payment failed', { orderId, err }); // an Error keeps message + stack
+const orders = log.child({ module: 'orders' }); // adds module to every line
+```
+
+**Request ids.** Turn on "Request id on log lines" on the environment (or
+`logRequestId: true` in lambforge.yaml). The runtime then gives every request
+an id (the caller's `x-request-id` header when it is sane, else a new UUID,
+sent back as `x-request-id`), and every line printed while that request is
+handled carries it - `log` lines AND plain `console.log` lines, which become
+JSON `{ "_msg", "level", "requestId" }`. Click the `requestId` of a line on
+the Logs page to see that one request from start to end. Lines outside a
+request (start-up, timers, queue consumers) stay plain; wrap such work in
+`runWithRequestId(id, fn)` to follow it too. `currentRequestId()` gives the
+id (to pass it on to another service).
+
+It is off by default: on a lambda that prints a lot, the extra JSON costs a
+little CPU on every line.
+
 ## How it fits together
 
 The platform only asks three addresses on the runtime port: `/__lambforge/ready`,

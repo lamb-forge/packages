@@ -25,3 +25,14 @@ export { trackWork, WORK_COUNTER, WorkCounter, workCounter } from './work';
 export type { WorkCounterLike } from './work';
 export { drainOptionsFromEnv, waitForIdle$ } from './drain';
 export type { DrainOptions } from './drain';
+export {
+  currentRequestId,
+  log,
+  logLine,
+  patchConsole,
+  REQUEST_CONTEXT,
+  requestIdFrom,
+  requestStorage,
+  runWithRequestId,
+} from './log';
+export type { Logger, LogLevel, RequestContext } from './log';
