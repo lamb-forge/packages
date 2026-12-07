@@ -26,6 +26,7 @@ export type { WorkCounterLike } from './work';
 export { drainOptionsFromEnv, waitForIdle$ } from './drain';
 export type { DrainOptions } from './drain';
 export {
+  consoleLevel,
   currentRequestId,
   log,
   logLine,

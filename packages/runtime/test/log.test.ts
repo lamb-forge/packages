@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 
 import {
+  consoleLevel,
   currentRequestId,
   log,
   logLine,
@@ -129,5 +130,18 @@ describe('requestIdFrom', () => {
     assert.match(requestIdFrom('bad id"'), /^[0-9a-f-]{36}$/);
     assert.match(requestIdFrom(undefined), /^[0-9a-f-]{36}$/);
     assert.match(requestIdFrom('x'.repeat(200)), /^[0-9a-f-]{36}$/);
+  });
+});
+
+describe('consoleLevel', () => {
+  it("Node's warnings printed as errors are warn; real errors stay error", () => {
+    assert.equal(
+      consoleLevel('error', '[2026-12-07T22:57:38Z] (node:7) [DEP0005] DeprecationWarning: Buffer() is deprecated'),
+      'warn',
+    );
+    assert.equal(consoleLevel('error', '(node:7) [MONGOOSE] Warning: Duplicate schema index'), 'warn');
+    assert.equal(consoleLevel('error', '(node:12) Warning: Accessing non-existent property'), 'warn');
+    assert.equal(consoleLevel('error', 'payment failed: Warning: card expired'), 'error');
+    assert.equal(consoleLevel('info', '(node:7) DeprecationWarning: x'), 'info');
   });
 });

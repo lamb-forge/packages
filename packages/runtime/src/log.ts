@@ -135,6 +135,15 @@ const CONSOLE_LEVELS: Array<[keyof Console, LogLevel]> = [
   ['error', 'error'],
 ];
 
+/** Node's own warnings (`(node:7) [DEP0005] DeprecationWarning: ...`,
+    `(node:7) [MONGOOSE] Warning: ...`) are printed with console.error but
+    are not errors: they would inflate the Logs page's error counts. */
+const NODE_WARNING = /\(node:\d+\) (?:\[[\w-]+\] )?\w*Warning:/;
+
+/** The level of a console line: an error-level Node warning is `warn`. */
+export const consoleLevel = (level: LogLevel, text: string): LogLevel =>
+  level === 'error' && NODE_WARNING.test(text) ? 'warn' : level;
+
 /**
  * Plain `console.*` inside a request prints a JSON line with the request
  * id; outside a request it prints as before. Called by the runtime when
@@ -153,7 +162,9 @@ export function patchConsole(target: Console = console): void {
     ) => {
       const requestId = currentRequestId();
       if (!requestId) return original(...args);
-      write(level, logLine(level, format(...args), {}, requestId));
+      const text = format(...args);
+      const at = consoleLevel(level, text);
+      write(at, logLine(at, text, {}, requestId));
     };
   }
 }
