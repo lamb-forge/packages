@@ -1,6 +1,6 @@
 {
   "name": "@lambforge/runtime",
-  "version": "0.0.2",
+  "version": "0.0.8",
   "description": "Tell Lambforge how your lambda is doing: health checks (readiness / liveness) and work that must finish before the pod stops",
   "license": "MIT",
   "main": "dist/index.js",

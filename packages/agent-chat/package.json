@@ -1,6 +1,6 @@
 {
   "name": "@lambforge/agent-chat",
-  "version": "0.0.9",
+  "version": "0.0.8",
   "description": "<lambforge-agent-chat>: a chat with your Lambforge agent on any site - one script tag or a web component (@rhtml/component + @rxdi/redux-store)",
   "license": "MIT",
   "main": "dist/index.cjs",
