@@ -119,6 +119,12 @@ export const QUIET_PATHS: ReadonlySet<string> = new Set([
   '/v2/specialize',
 ]);
 
+/** GraphQL operations that are the platform's own chatter, not traffic:
+    the federation gateway polls every subgraph's schema every 30 s. */
+export const QUIET_OPERATIONS: ReadonlySet<string> = new Set([
+  '__ApolloGetServiceDefinition__',
+]);
+
 /** Whether a runtime writes one line per request (the environment's
     "Line for every request"). */
 export const requestLinesOn = (): boolean =>
@@ -129,6 +135,7 @@ export const requestLinesOn = (): boolean =>
     5xx = error, 4xx = warn, else info. Null for QUIET_PATHS. */
 export function requestLine(r: RequestSummary): string | null {
   if (QUIET_PATHS.has(r.path)) return null;
+  if (r.operation && QUIET_OPERATIONS.has(r.operation)) return null;
   const ms = Math.max(0, Math.round(r.ms));
   const level: LogLevel =
     r.status >= 500 ? 'error' : r.status >= 400 ? 'warn' : 'info';
@@ -159,10 +166,20 @@ export function writeRequestLine(r: RequestSummary): void {
 /** GraphQL operationName of a parsed body (object, or a batch: the first). */
 export function operationNameOf(body: unknown): string | null {
   const one = Array.isArray(body) ? body[0] : body;
+  if (!one || typeof one !== 'object') return null;
+  const { operationName, query } = one as {
+    operationName?: unknown;
+    query?: unknown;
+  };
+  // no operationName in the body: the first named operation of the query
   const name =
-    one && typeof one === 'object'
-      ? (one as { operationName?: unknown }).operationName
-      : null;
+    typeof operationName === 'string' && operationName
+      ? operationName
+      : typeof query === 'string'
+        ? /^\s*(?:#[^\n]*\n\s*)*(?:query|mutation|subscription)\s+([_A-Za-z][_0-9A-Za-z]*)/.exec(
+            query,
+          )?.[1]
+        : undefined;
   return typeof name === 'string' && /^[_A-Za-z][_0-9A-Za-z]{0,127}$/.test(name)
     ? name
     : null;

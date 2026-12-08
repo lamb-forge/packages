@@ -75,3 +75,25 @@ describe('requestLine', () => {
     else process.env.LAMBFORGE_LOG_REQUESTS = before;
   });
 });
+
+describe('operation from the query text + quiet operations', () => {
+  it('reads the first named operation when operationName is missing', () => {
+    assert.equal(operationNameOf({ query: 'query GetTasks { tasks { id } }' }), 'GetTasks');
+    assert.equal(operationNameOf({ query: '  mutation Save($a: Int) { save(a: $a) }' }), 'Save');
+    assert.equal(operationNameOf({ query: '{ tasks { id } }' }), null);
+    assert.equal(operationNameOf({ operationName: 'A', query: 'query B { x }' }), 'A');
+  });
+  it("the gateway's schema poll prints nothing", () => {
+    assert.equal(
+      requestLine({
+        method: 'POST',
+        path: '/graphql',
+        status: 200,
+        ms: 3,
+        operation:
+          operationNameOf({ query: 'query __ApolloGetServiceDefinition__ { _service { sdl } }' }) ?? undefined,
+      }),
+      null,
+    );
+  });
+});

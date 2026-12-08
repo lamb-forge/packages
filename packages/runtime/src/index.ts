@@ -31,6 +31,7 @@ export {
   log,
   logLine,
   operationNameOf,
+  QUIET_OPERATIONS,
   QUIET_PATHS,
   requestLine,
   requestLinesOn,
