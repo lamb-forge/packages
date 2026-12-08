@@ -54,3 +54,13 @@ Promise, by hand), waitForIdle$.
 
 See the owner's ideas list in the platform memory: secrets/config readers,
 typed env, logger, local dev server, `onDrain` hooks, metrics.
+
+Request lines (0.0.11, environment "Line for every request" ->
+LAMBFORGE_LOG_REQUESTS=true): a runtime calls `writeRequestLine({ method,
+path, status, ms, operation, requestId })` once a response is finished.
+`requestLine` gives one JSON line - `_msg` "POST /graphql GetTasks 200 84 ms",
+`kind: "request"`, method, path, status, ms, operation, requestId - level
+error for 5xx, warn for 4xx, else info. Health and lifecycle paths
+(`QUIET_PATHS`) print nothing; `operationNameOf(body)` reads a GraphQL
+operationName. With "Request id on log lines" also on, the request line and
+every line the request printed share one requestId.

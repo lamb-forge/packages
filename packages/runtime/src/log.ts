@@ -95,6 +95,79 @@ export function logLine(
   }
 }
 
+/** One handled HTTP request (environment "Line for every request",
+    LAMBFORGE_LOG_REQUESTS=true). */
+export interface RequestSummary {
+  method: string;
+  path: string;
+  status: number;
+  /** from the request arriving until the response was finished */
+  ms: number;
+  /** GraphQL operationName, when the body names one */
+  operation?: string | null;
+  requestId?: string;
+}
+
+/** Health and lifecycle paths a runtime answers itself: never a line. */
+export const QUIET_PATHS: ReadonlySet<string> = new Set([
+  '/healthz',
+  '/health',
+  '/__drain',
+  '/__lambforge/ready',
+  '/__lambforge/live',
+  '/specialize',
+  '/v2/specialize',
+]);
+
+/** Whether a runtime writes one line per request (the environment's
+    "Line for every request"). */
+export const requestLinesOn = (): boolean =>
+  process.env.LAMBFORGE_LOG_REQUESTS === 'true';
+
+/** The one line of a handled request:
+    `{"_msg":"POST /graphql GetTasks 200 84 ms","level":"info","kind":"request",...}`.
+    5xx = error, 4xx = warn, else info. Null for QUIET_PATHS. */
+export function requestLine(r: RequestSummary): string | null {
+  if (QUIET_PATHS.has(r.path)) return null;
+  const ms = Math.max(0, Math.round(r.ms));
+  const level: LogLevel =
+    r.status >= 500 ? 'error' : r.status >= 400 ? 'warn' : 'info';
+  const operation = r.operation ? ` ${r.operation}` : '';
+  return logLine(
+    level,
+    `${r.method.toUpperCase()} ${r.path}${operation} ${r.status} ${ms} ms`,
+    {
+      kind: 'request',
+      method: r.method.toUpperCase(),
+      path: r.path,
+      status: r.status,
+      ms,
+      ...(r.operation ? { operation: r.operation } : {}),
+    },
+    r.requestId ?? currentRequestId(),
+  );
+}
+
+/** Print a request's line (stdout, or stderr for warn / error). */
+export function writeRequestLine(r: RequestSummary): void {
+  const line = requestLine(r);
+  if (!line) return;
+  const status = r.status;
+  (status >= 400 ? process.stderr : process.stdout).write(`${line}\n`);
+}
+
+/** GraphQL operationName of a parsed body (object, or a batch: the first). */
+export function operationNameOf(body: unknown): string | null {
+  const one = Array.isArray(body) ? body[0] : body;
+  const name =
+    one && typeof one === 'object'
+      ? (one as { operationName?: unknown }).operationName
+      : null;
+  return typeof name === 'string' && /^[_A-Za-z][_0-9A-Za-z]{0,127}$/.test(name)
+    ? name
+    : null;
+}
+
 const write = (level: LogLevel, line: string) =>
   (level === 'error' || level === 'warn'
     ? process.stderr

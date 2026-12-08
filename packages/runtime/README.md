@@ -86,6 +86,16 @@ id (to pass it on to another service).
 It is off by default: on a lambda that prints a lot, the extra JSON costs a
 little CPU on every line.
 
+**A line for every request.** Turn on "Line for every request" on the
+environment (or `logRequests: true` in lambforge.yaml). The runtime then
+prints one line per handled request -
+`POST /graphql GetTasks 200 84 ms` (JSON with `kind: "request"`, method,
+path, status, ms, the GraphQL `operation`, `requestId`): error for 5xx, warn
+for 4xx. Health and lifecycle calls print nothing. With request ids on too,
+click that line's `requestId` to see everything the request printed. Your
+own server can print the same line with `writeRequestLine({ method, path,
+status, ms })`.
+
 ## How it fits together
 
 The platform only asks three addresses on the runtime port: `/__lambforge/ready`,

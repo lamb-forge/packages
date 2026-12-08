@@ -30,10 +30,15 @@ export {
   currentRequestId,
   log,
   logLine,
+  operationNameOf,
+  QUIET_PATHS,
+  requestLine,
+  requestLinesOn,
+  writeRequestLine,
   patchConsole,
   REQUEST_CONTEXT,
   requestIdFrom,
   requestStorage,
   runWithRequestId,
 } from './log';
-export type { Logger, LogLevel, RequestContext } from './log';
+export type { Logger, LogLevel, RequestContext, RequestSummary } from './log';
