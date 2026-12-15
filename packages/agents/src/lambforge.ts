@@ -5,6 +5,7 @@ import { LambforgeError } from './errors';
 import { DEFAULT_URL, Endpoint, FetchLike, request$ } from './http';
 import {
   AgentEmbedSettings,
+  AgentUsageReport,
   AgentSkillInput,
   CreateAgentInput,
   CreateSessionInput,
@@ -21,6 +22,7 @@ import {
   SessionToken,
   SkillInput,
   UpdateAgentInput,
+  UsageOptions,
 } from './types';
 
 export interface LambforgeOptions {
@@ -37,7 +39,7 @@ export interface LambforgeOptions {
  * Server side: manage the project's agents, skills and knowledge and mint
  * visitor sessions with a secret agent key. The key needs the scopes it
  * uses (`agents:manage`, `agents:session`, `skills:manage`,
- * `knowledge:manage`, `embeddings:create`) - chosen when the key is created
+ * `knowledge:manage`, `embeddings:create`, `usage:read`) - chosen when the key is created
  * in the dashboard.
  */
 export class Lambforge {
@@ -219,6 +221,26 @@ export class Lambforge {
           ...(options.instruction ? { instruction: options.instruction } : {}),
         },
         'createEmbeddings',
+      ),
+  };
+
+  /**
+   * What the agents cost you so far, for your own statistics: tokens,
+   * money (`costAmount`, in `currency`), conversations and model calls per
+   * day, agent, model and visitor. The key needs `usage:read`; a key
+   * limited to some agents passes `agentId`. Default the last 30 UTC days.
+   */
+  readonly usage = {
+    get: (options: UsageOptions = {}): Observable<AgentUsageReport> =>
+      this.call$(
+        DOCS.usage,
+        {
+          projectId: this.projectId,
+          ...Object.fromEntries(
+            Object.entries(options).filter(([, v]) => v !== undefined && v !== null && v !== ''),
+          ),
+        },
+        'projectAgentUsage',
       ),
   };
 

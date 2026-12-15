@@ -468,3 +468,30 @@ describe('embeddings (server, secret key)', () => {
   });
 });
 
+describe('usage (server, secret key)', () => {
+  it('sends the project and only the filters given; returns the report', async () => {
+    const report = {
+      from: '2026-12-01',
+      to: '2026-12-15',
+      currency: 'EUR',
+      totals: { totalTokens: 1000, costAmount: 0.12, conversations: 3 },
+      models: [{ modelName: 'minimax-m3.1-flash', totalTokens: 1000, costAmount: 0.12 }],
+    };
+    const { fetch, calls } = fakeFetch(() => ({ data: { projectAgentUsage: report } }));
+    const lf = new Lambforge({ apiKey: 'lfk_x', projectId: 'p1', fetch });
+    const r = await lastValueFrom(lf.usage.get({ subject: 'student-42', from: '2026-12-01', agentId: undefined }));
+    assert.equal(op(calls[0].query), 'projectAgentUsage');
+    assert.match(calls[0].query, /cachedTokens/);
+    assert.deepEqual(calls[0].variables, { projectId: 'p1', subject: 'student-42', from: '2026-12-01' });
+    assert.equal(r.currency, 'EUR');
+    assert.equal(r.models[0].costAmount, 0.12);
+  });
+
+  it('a key without the scope: unauthorized-style error surfaces', async () => {
+    const { fetch } = fakeFetch(() => ({
+      errors: [{ message: 'agent-key: this key lacks the scope usage:read' }],
+    }));
+    const lf = new Lambforge({ apiKey: 'lfk_x', projectId: 'p1', fetch });
+    await assert.rejects(lastValueFrom(lf.usage.get()), /usage:read/);
+  });
+});

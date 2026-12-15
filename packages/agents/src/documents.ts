@@ -10,6 +10,8 @@ const SUMMARY =
 const MESSAGE =
   'id role text attachments { id name mimeType size } toolCalls { name status } feedback { rating comment } createdAt';
 const EVENT = 'conversationId seq type runId data createdAt';
+const USAGE_TOTALS =
+  'totalTokens promptTokens completionTokens cachedTokens costAmount listCostAmount conversations requests';
 
 const SKILL =
   'id projectId name title description instructions examples projectDefault knowledge version usedBy updatedAt';
@@ -36,6 +38,8 @@ export const DOCS = {
   rate: `mutation ($conversationId: String!, $messageId: String!, $rating: String, $comment: String) { rateAgentMessage(conversationId: $conversationId, messageId: $messageId, rating: $rating, comment: $comment) }`,
   abort: `mutation ($conversationId: String!) { abortAgentRun(conversationId: $conversationId) }`,
   createEmbeddings: `mutation ($projectId: String!, $input: [String!]!, $kind: String, $model: String, $dimensions: Int, $instruction: String) { createEmbeddings(projectId: $projectId, input: $input, kind: $kind, model: $model, dimensions: $dimensions, instruction: $instruction) { model dimensions vectors tokens } }`,
+  // usage for your own statistics: a secret key with usage:read
+  usage: `query ($projectId: String!, $agentId: String, $subject: String, $days: Int, $from: String, $to: String) { projectAgentUsage(projectId: $projectId, agentId: $agentId, subject: $subject, days: $days, from: $from, to: $to) { from to currency totals { ${USAGE_TOTALS} } days { date ${USAGE_TOTALS} } agents { agentId ${USAGE_TOTALS} } models { modelName ${USAGE_TOTALS} } subjects { subject ${USAGE_TOTALS} } month { spent reserved cap } today { spent reserved cap } subjectDailyCap includedTokensPerMonth monthTokens feedback { up down satisfaction } feedbackByAgent { agentId up down satisfaction } } }`,
   liveEvents: `subscription ($conversationId: String!) { agentEvents(conversationId: $conversationId) { ${EVENT} } }`,
   // skills and knowledge (plan 52 S3): a secret key with skills:manage / knowledge:manage
   skills: `query ($projectId: String!) { projectSkills(projectId: $projectId) { ${SKILL} } }`,

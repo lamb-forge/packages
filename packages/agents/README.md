@@ -232,6 +232,38 @@ lf.embeddings
 - Limits: 100 texts a call, 8 KB each, and the plan's tokens a month
   (`embeddings-cap-reached`); a plan without it answers `embeddings-off`.
 
+## Usage and cost for your own statistics (server, secret key)
+
+What your agents cost you so far - tokens, money, conversations - per day,
+agent, model and visitor, from the same ledger the dashboard's Usage tab
+and the invoice use. The key needs the scope `usage:read`.
+
+```ts
+const lf = new Lambforge({ apiKey: process.env.LAMBFORGE_KEY!, projectId });
+
+// the whole project, this month
+lf.usage.get({ from: '2026-12-01' }).subscribe((u) => {
+  console.log(u.totals.costAmount, u.currency); // e.g. 4.27 EUR
+  for (const m of u.models) console.log(m.modelName, m.totalTokens, m.costAmount);
+});
+
+// one of your users (the subject you create its sessions with), last 90 days
+lf.usage.get({ subject: user.id, days: 90 }).subscribe((u) => show(u.totals, u.days));
+```
+
+- Filters: `agentId`, `subject` (exact), `days` (1-400, default 30) or
+  `from` / `to` (`YYYY-MM-DD`, UTC). Days are UTC; the ledger keeps 400 days.
+- Every row has `totalTokens`, `promptTokens`, `completionTokens`,
+  `cachedTokens`, `costAmount` (what you are charged, 0 inside the plan's
+  included tokens), `listCostAmount` (at the model's price, what the spend
+  caps count), `conversations` and `requests` (model calls).
+- The report also has `days`, `agents`, `models`, the 10 most expensive
+  `subjects`, this `month` / `today` against the plan's caps and the thumbs
+  up / down `feedback`.
+- A key limited to some agents must pass `agentId` (one of its agents).
+- The numbers are settled when an answer finishes; an answer still running
+  shows in `month.reserved` / `today.reserved` only.
+
 ## Errors
 
 Failures are `LambforgeError` with a `code`: `limit-reached`,

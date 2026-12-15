@@ -321,3 +321,73 @@ export interface EmbeddingsResult {
   /** billed as the project's AI usage */
   tokens: number;
 }
+
+/** `lf.usage.get()`: which usage to read. Default the last 30 UTC days. */
+export interface UsageOptions {
+  /** only this agent (required for a key limited to some agents) */
+  agentId?: string;
+  /** only this visitor: the exact `subject` you create its sessions with */
+  subject?: string;
+  /** last N UTC days, today included: 1-400 (the ledger keeps 400 days) */
+  days?: number;
+  /** first day `YYYY-MM-DD` (UTC); replaces `days` */
+  from?: string;
+  /** last day `YYYY-MM-DD` (UTC), default today */
+  to?: string;
+}
+
+export interface UsageTotals {
+  totalTokens: number;
+  promptTokens: number;
+  completionTokens: number;
+  /** prompt tokens the model provider served from its cache */
+  cachedTokens: number;
+  /** what it cost you, in `currency` (0 inside the plan's included tokens) */
+  costAmount: number;
+  /** at the model's list price - what the spend caps count */
+  listCostAmount: number;
+  /** conversations started (counted on the day they started) */
+  conversations: number;
+  /** model calls (one answer can take several) */
+  requests: number;
+}
+
+export interface UsageSpendWindow {
+  spent: number;
+  /** runs still answering */
+  reserved: number;
+  /** -1 = no cap, 0 = none allowed */
+  cap: number;
+}
+
+export interface UsageFeedback {
+  up: number;
+  down: number;
+  /** share of thumbs up 0-1, null without ratings */
+  satisfaction: number | null;
+}
+
+export interface AgentUsageReport {
+  /** first and last day of the window (UTC, YYYY-MM-DD) */
+  from: string;
+  to: string;
+  /** ISO 4217 currency of every amount, e.g. EUR */
+  currency: string;
+  totals: UsageTotals;
+  /** one row per day that had usage, oldest first */
+  days: Array<UsageTotals & { date: string }>;
+  /** most expensive first */
+  agents: Array<UsageTotals & { agentId: string }>;
+  models: Array<UsageTotals & { modelName: string }>;
+  /** the 10 most expensive visitors */
+  subjects: Array<UsageTotals & { subject: string }>;
+  /** the project's spend this month and today against its plan's caps */
+  month: UsageSpendWindow;
+  today: UsageSpendWindow;
+  subjectDailyCap: number;
+  /** tokens a month the plan includes (-1 = all) and used this month */
+  includedTokensPerMonth: number;
+  monthTokens: number;
+  feedback: UsageFeedback;
+  feedbackByAgent: Array<UsageFeedback & { agentId: string }>;
+}
