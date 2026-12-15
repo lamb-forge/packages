@@ -1,9 +1,10 @@
-import { createPublicKey, KeyObject, verify } from 'node:crypto';
+import { createHmac, createPublicKey, KeyObject, timingSafeEqual, verify } from 'node:crypto';
 import { defer, from, Observable, of, throwError } from 'rxjs';
 import { map, switchMap } from 'rxjs/operators';
 
 import { LambforgeError } from './errors';
 import { DEFAULT_URL } from './http';
+import { WebhookEvent } from './types';
 
 /**
  * Node only (`@lambforge/agents/node`): check the identity Lambforge sends
@@ -141,6 +142,108 @@ export function verifyAgentAssertion(
       });
     }),
   );
+}
+
+// ------------------------------------------------------------- webhooks
+
+/** The headers Lambforge signs a webhook POST with (plan 67 F). */
+export const WEBHOOK_HEADERS = {
+  id: 'lambforge-webhook-id',
+  timestamp: 'lambforge-webhook-timestamp',
+  signature: 'lambforge-webhook-signature',
+} as const;
+
+/** Node's `req.headers`, a fetch `Headers`, or a plain object. */
+export type WebhookHeaders =
+  | { get(name: string): string | null }
+  | Record<string, string | string[] | undefined>;
+
+export interface VerifyWebhookOptions {
+  /** the RAW request body, exactly as received (not re-serialised JSON) */
+  body: string | Buffer | Uint8Array;
+  headers: WebhookHeaders;
+  /** the webhook's secret (`whsec_...`, shown when it was created / rotated) */
+  secret: string;
+  /** refuse older (or future) timestamps, default 300 s; 0 = no check */
+  toleranceSeconds?: number;
+  /** for tests: the current unix time in seconds */
+  now?: number;
+}
+
+const header = (headers: WebhookHeaders, name: string): string | undefined => {
+  if (typeof (headers as { get?: unknown }).get === 'function') {
+    return (headers as { get(n: string): string | null }).get(name) ?? undefined;
+  }
+  const record = headers as Record<string, string | string[] | undefined>;
+  const key = Object.keys(record).find((k) => k.toLowerCase() === name);
+  const value = key === undefined ? undefined : record[key];
+  return Array.isArray(value) ? value[0] : value;
+};
+
+const webhookRefusal = (why: string) =>
+  new LambforgeError(`webhook-invalid: ${why}`, 'webhook-invalid');
+
+const hmacHex = (secret: string, timestamp: string, body: string) =>
+  createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex');
+
+/**
+ * Check a webhook POST from Lambforge and return its event: HMAC-SHA256
+ * (the secret) over `<timestamp>.<raw body>`, compared in constant time,
+ * and a timestamp within `toleranceSeconds`. Throws a LambforgeError with
+ * the code `webhook-invalid` (and a hint) when anything is off - answer
+ * 400 then. Dedupe by `event.id`: a retry carries the same id.
+ */
+export function verifyWebhook(options: VerifyWebhookOptions): WebhookEvent {
+  const { secret, toleranceSeconds = 300 } = options;
+  if (!secret) throw webhookRefusal('no secret given');
+  const body =
+    typeof options.body === 'string'
+      ? options.body
+      : Buffer.from(options.body ?? '').toString('utf8');
+  const timestamp = header(options.headers ?? {}, WEBHOOK_HEADERS.timestamp);
+  const signature = header(options.headers ?? {}, WEBHOOK_HEADERS.signature);
+  if (!timestamp || !/^\d+$/.test(timestamp)) throw webhookRefusal('missing timestamp header');
+  if (!signature) throw webhookRefusal('missing signature header');
+  if (toleranceSeconds > 0) {
+    const now = options.now ?? Math.floor(Date.now() / 1000);
+    if (Math.abs(now - Number(timestamp)) > toleranceSeconds) {
+      throw webhookRefusal('timestamp outside the tolerance (a replay, or a wrong clock)');
+    }
+  }
+  const expected = Buffer.from(hmacHex(secret, timestamp, body), 'hex');
+  // `v1=<hex>`, possibly several (comma or space separated)
+  const candidates = signature
+    .split(/[\s,]+/)
+    .map((part) => part.match(/^v1=([0-9a-f]+)$/i)?.[1])
+    .filter((hex): hex is string => !!hex && hex.length === expected.length * 2);
+  const ok = candidates.some((hex) => timingSafeEqual(Buffer.from(hex, 'hex'), expected));
+  if (!ok) throw webhookRefusal('signature does not match');
+  try {
+    return JSON.parse(body) as WebhookEvent;
+  } catch {
+    throw webhookRefusal('the body is not JSON');
+  }
+}
+
+/**
+ * The headers Lambforge would send with `body` - for your own tests of a
+ * webhook endpoint (pair it with `verifyWebhook`).
+ */
+export function signWebhook(options: {
+  body: string;
+  secret: string;
+  /** unix seconds, default now */
+  timestamp?: number;
+  id?: string;
+}): Record<string, string> {
+  const timestamp = String(options.timestamp ?? Math.floor(Date.now() / 1000));
+  return {
+    'content-type': 'application/json',
+    'user-agent': 'Lambforge-Webhooks/1',
+    [WEBHOOK_HEADERS.id]: options.id ?? (JSON.parse(options.body)?.id ?? ''),
+    [WEBHOOK_HEADERS.timestamp]: timestamp,
+    [WEBHOOK_HEADERS.signature]: `v1=${hmacHex(options.secret, timestamp, options.body)}`,
+  };
 }
 
 export * from './index';

@@ -33,6 +33,8 @@ export interface ChatStrings {
   sendFeedback: string;
   skipFeedback: string;
   thanks: string;
+  /** after the token count under an answer (show-cost) */
+  tokens: string;
   errors: Record<AgentErrorCode | 'default', string>;
 }
 
@@ -61,6 +63,7 @@ const en: ChatStrings = {
   sendFeedback: 'Send',
   skipFeedback: 'Skip',
   thanks: 'Thanks for the feedback',
+  tokens: 'tokens',
   errors: {
     'limit-reached': 'This conversation is full - start a new one.',
     'cap-reached': 'The assistant is not available right now - try again later.',
@@ -82,6 +85,16 @@ const en: ChatStrings = {
     'attachment-limit': 'At most 5 files and 15 MB in one message.',
     'attachment-missing': 'A file was lost - attach it again.',
     'attachment-not-uploaded': 'A file did not finish uploading - attach it again.',
+    'budget-reached': 'You have reached your usage limit for now - try again later.',
+    'output-invalid': 'The answer came out wrong - try again.',
+    'session-option-refused': 'This chat is not set up correctly.',
+    'webhook-invalid': 'Something went wrong - try again.',
+    'scope-missing': 'This chat is not allowed here.',
+    'wrong-key-kind': 'This chat is not allowed here.',
+    'wrong-project': 'This chat is not allowed here.',
+    'unknown-agent': 'This assistant is not available.',
+    'origin-not-allowed': 'This chat is not allowed here.',
+    'pass-agent-id': 'This chat is not set up correctly.',
     default: 'Something went wrong - try again.',
   },
 };
@@ -111,6 +124,7 @@ const bg: ChatStrings = {
   sendFeedback: 'Изпрати',
   skipFeedback: 'Пропусни',
   thanks: 'Благодарим за отзива',
+  tokens: 'токена',
   errors: {
     'limit-reached': 'Разговорът е пълен - започнете нов.',
     'cap-reached': 'Асистентът не е достъпен в момента - опитайте по-късно.',
@@ -132,6 +146,16 @@ const bg: ChatStrings = {
     'attachment-limit': 'Най-много 5 файла и 15 MB в едно съобщение.',
     'attachment-missing': 'Файл се изгуби - прикачете го отново.',
     'attachment-not-uploaded': 'Файл не се качи докрай - прикачете го отново.',
+    'budget-reached': 'Достигнахте лимита си засега - опитайте по-късно.',
+    'output-invalid': 'Отговорът излезе грешен - опитайте отново.',
+    'session-option-refused': 'Чатът не е настроен правилно.',
+    'webhook-invalid': 'Нещо се обърка - опитайте отново.',
+    'scope-missing': 'Този чат не е разрешен тук.',
+    'wrong-key-kind': 'Този чат не е разрешен тук.',
+    'wrong-project': 'Този чат не е разрешен тук.',
+    'unknown-agent': 'Този асистент не е достъпен.',
+    'origin-not-allowed': 'Този чат не е разрешен тук.',
+    'pass-agent-id': 'Чатът не е настроен правилно.',
     default: 'Нещо се обърка - опитайте отново.',
   },
 };
@@ -150,4 +174,66 @@ export function stringsFor(
     ...overrides,
     errors: { ...base.errors, ...(overrides.errors ?? {}) },
   };
+}
+
+/** Every text <lambforge-agent-usage> shows - override any with `.strings`. */
+export interface UsageStrings {
+  title: string;
+  cost: string;
+  conversations: string;
+  /** model calls (one answer can take several) */
+  requests: string;
+  tokens: string;
+  perDay: string;
+  models: string;
+  agents: string;
+  model: string;
+  agent: string;
+  loading: string;
+  /** a report without any usage */
+  empty: string;
+  error: string;
+}
+
+const usageEn: UsageStrings = {
+  title: 'Agent usage',
+  cost: 'Cost',
+  conversations: 'Conversations',
+  requests: 'Model calls',
+  tokens: 'Tokens',
+  perDay: 'Per day',
+  models: 'Models',
+  agents: 'Agents',
+  model: 'Model',
+  agent: 'Agent',
+  loading: 'Loading usage',
+  empty: 'No usage in this period yet.',
+  error: 'The usage could not be loaded - try again.',
+};
+
+const usageBg: UsageStrings = {
+  title: 'Използване на агентите',
+  cost: 'Цена',
+  conversations: 'Разговори',
+  requests: 'Извиквания на модела',
+  tokens: 'Токени',
+  perDay: 'По дни',
+  models: 'Модели',
+  agents: 'Агенти',
+  model: 'Модел',
+  agent: 'Агент',
+  loading: 'Зареждане',
+  empty: 'Все още няма използване в този период.',
+  error: 'Използването не можа да се зареди - опитайте отново.',
+};
+
+export const USAGE_LOCALES: Record<string, UsageStrings> = { en: usageEn, bg: usageBg };
+
+/** The usage element's strings for a locale (`bg-BG` -> `bg`) with overrides. */
+export function usageStringsFor(
+  locale: string | null | undefined,
+  overrides: Partial<UsageStrings> = {},
+): UsageStrings {
+  const lang = String(locale || 'en').toLowerCase().split('-')[0];
+  return { ...(USAGE_LOCALES[lang] ?? usageEn), ...overrides };
 }

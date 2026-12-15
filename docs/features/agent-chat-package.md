@@ -122,3 +122,20 @@ token-url failure).
   `skipFeedback`, `thanks` (en, bg); parts `rate`, `thumb-up`,
   `thumb-down`, `feedback-comment`.
 - Tests: `chat.test.ts` "thumbs: ...".
+
+## Usage element and cost per answer (0.0.11, plan 67)
+
+- `<lambforge-agent-usage>` (`src/usage-element.ts`, styles `src/usage-styles.ts`): one source of
+  `.report`, `.getReport({ days })` (value / Promise / Observable) or `usage-url` (GET with
+  credentials, `?days=N` added unless present; 401/403 -> code `unauthorized`, else `network`).
+  State is `reload$.pipe(switchMap(load))` with a `loading` state first; `OnUpdate` reloads when a
+  source or `days` changed after the first load; `reload()` is public. Days are always filled
+  (`fillUsageDays`); bars show cost, or tokens while every day cost 0.
+- CDN: `dist/agent-usage.js` (element only; the SDK aliased to `../agents/src/usage.ts` because
+  the operation documents are template literals esbuild never drops). `dist/agent-chat.js` is
+  built from `auto.ts`, which imports `./element` only.
+- `show-cost` on the chat: `done.data.cost` goes onto the answer of the same `runId` (else the last
+  answer) - `ChatMessage.cost`; the line uses `formatMoney` / `formatNumber` (`src/format.ts`,
+  Intl in the chat's locale).
+- Tests: `test/usage.test.ts`, "show-cost" in `chat.test.ts` and `reducer.test.ts`.
+

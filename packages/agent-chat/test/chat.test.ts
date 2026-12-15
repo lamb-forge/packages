@@ -289,6 +289,29 @@ describe('<lambforge-agent-chat>', () => {
     assert.equal($(el, '.status')?.textContent, 'This chat is not allowed here.');
   });
 
+  it('show-cost: "€0.0042 · 1,234 tokens · model" under the answer; nothing without the attribute', async () => {
+    const cost = { costAmount: 0.0042, listCostAmount: 0.0042, currency: 'EUR', totalTokens: 1234, model: 'google/gemini-2.5-flash' };
+    const answer = async (attrs: Record<string, string>) => {
+      const el = await mount({ mode: 'inline', ...attrs }, [support]);
+      el.send('Total?')([await stateOf(el)]);
+      emit({ type: 'message', data: { id: 'm1', role: 'user', text: 'Total?' } });
+      emit({ type: 'message', seq: 2, data: { id: 'm2', role: 'assistant', text: '42' } });
+      emit({ type: 'done', seq: 3, data: { cost } });
+      await sleep();
+      return el;
+    };
+    const el = await answer({ 'show-cost': '' });
+    assert.equal($(el, '.msg.assistant .cost')?.textContent, '€0.0042 · 1,234 tokens · google/gemini-2.5-flash');
+    win.document.body.innerHTML = '';
+    run = new Subject();
+    const bg = await answer({ 'show-cost': '', locale: 'bg' });
+    assert.match($(bg, '.cost')!.textContent!, /0,0042\s€ · 1\s?234 токена · google/);
+    win.document.body.innerHTML = '';
+    run = new Subject();
+    const off = await answer({});
+    assert.equal($(off, '.cost'), null);
+  });
+
   /** the state the view rendered last (what a Reader receives) */
   async function stateOf(el: Chat) {
     const store = (el as unknown as { store: { state$: Observable<ChatState> } }).store;

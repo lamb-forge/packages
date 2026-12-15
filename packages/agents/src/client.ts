@@ -40,6 +40,7 @@ import {
   ConversationSummary,
   EmbedAgent,
   FeedbackRating,
+  SendOptions,
   SentMessage,
   SessionToken,
 } from './types';
@@ -448,18 +449,10 @@ export class AgentConversation {
    * Send a message; emits the events of THAT run - the stored visitor
    * message, `run-started`, `delta`s while the answer is written (over the
    * WebSocket only), the answer, then `done` or `error` - and completes. A failed send (limits, caps, an unavailable agent) errors
-   * instead. Nothing is resent automatically.
+   * instead. Nothing is resent automatically. With `output` (a JSON
+   * Schema) the answer's `message` event carries `data`.
    */
-  send(
-    text: string,
-    options: {
-      credential?: string;
-      /** files to upload and send with the message (in this order) */
-      attachments?: AttachmentInput[];
-      /** files already uploaded with `client.uploadAttachment` */
-      attachmentIds?: string[];
-    } = {},
-  ): Observable<AgentEvent> {
+  send(text: string, options: SendOptions = {}): Observable<AgentEvent> {
     const credential$ =
       options.credential !== undefined
         ? of(options.credential)
@@ -492,6 +485,7 @@ export class AgentConversation {
               credential,
               ...(attachments.length ? { attachments } : {}),
               ...(!this.id && this.kind ? { kind: this.kind } : {}),
+              ...(options.output ? { output: options.output } : {}),
             },
             'sendAgentMessage',
           ),

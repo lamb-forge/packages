@@ -66,6 +66,9 @@ export interface AgentMessage {
   toolCalls?: AgentToolCall[] | null;
   /** assistant messages: the visitor's rating, if any */
   feedback?: MessageFeedback | null;
+  /** assistant messages sent with `send(text, { output })`: the answer as
+      JSON matching your schema (validated by the server) */
+  data?: unknown;
   createdAt?: string | null;
 }
 
@@ -110,10 +113,18 @@ interface EventBase {
 export type AgentEvent =
   | (EventBase & { type: 'message'; data: AgentMessage })
   | (EventBase & { type: 'run-started'; data: { agent?: string } })
-  | (EventBase & { type: 'done'; data: { usage?: { totalTokens?: number } } })
+  | (EventBase & {
+      type: 'done';
+      data: {
+        usage?: { totalTokens?: number };
+        /** the dashboard preview only: what this answer cost */
+        cost?: AnswerCost | null;
+      };
+    })
   | (EventBase & {
       type: 'error';
-      data: { code: AgentErrorCode; message: string };
+      /** `hint`: one sentence saying what to do (the run codes) */
+      data: { code: AgentErrorCode; message: string; hint?: string | null };
     })
   /**
    * The answer while the model writes it: `text` is the WHOLE text of the
@@ -128,6 +139,35 @@ export type AgentEvent =
    * details, else null. Live only like `delta` (seq 0, no catch-up).
    */
   | (EventBase & { type: 'step'; data: { step: number; tool: string | null } });
+
+/** What one answer cost (the `done` event of a dashboard preview session). */
+export interface AnswerCost {
+  /** charged, in `currency` (0 inside the plan's included tokens) */
+  costAmount: number;
+  /** at the model's list price */
+  listCostAmount: number;
+  currency: string;
+  totalTokens: number;
+  /** the model that answered */
+  model: string;
+  /** the agent's fallback model answered (the primary failed) */
+  fallbackUsed?: boolean | null;
+}
+
+/** `send(text, options)` */
+export interface SendOptions {
+  credential?: string;
+  /** files to upload and send with the message (in this order) */
+  attachments?: AttachmentInput[];
+  /** files already uploaded with `client.uploadAttachment` */
+  attachmentIds?: string[];
+  /**
+   * A JSON Schema (root `type: 'object'`, at most 16 KB): the answer comes
+   * as JSON matching it - the `message` event's `data`. The server checks
+   * it, repairs once, else an `error` event `output-invalid`.
+   */
+  output?: Record<string, unknown>;
+}
 
 export interface SentMessage {
   conversationId: string;
@@ -157,6 +197,28 @@ export interface AgentEmbedSettings {
   /** seconds for one answer (empty = 120, 15-300); then error `timeout` */
   runTimeoutSeconds?: number;
   retentionDays?: number;
+  /** false = no live answer text (`delta` events); default true (dashboard only) */
+  liveAnswer?: boolean;
+  /** models a session may pick with `options.model` (dashboard only) */
+  sessionModels?: string[];
+  /** `{{name}}` placeholders in the instructions a session can fill (dashboard only) */
+  variables?: AgentInstructionVariable[];
+}
+
+export interface AgentInstructionVariable {
+  name: string;
+  description?: string | null;
+  /** used when the session gives no value */
+  default?: string | null;
+}
+
+/** An A/B test of two instruction versions (sticky per conversation). */
+export interface AgentExperiment {
+  active?: boolean | null;
+  versionB?: number | null;
+  /** % of new conversations that get version B (1-99) */
+  split?: number | null;
+  startedAt?: string | null;
 }
 
 export interface ProjectAgent {
@@ -168,6 +230,11 @@ export interface ProjectAgent {
   tools?: string[] | null;
   isActive?: boolean | null;
   modelName?: string | null;
+  /** used once when the primary model fails with a provider error */
+  fallbackModelName?: string | null;
+  /** the current instruction version */
+  instructionVersion?: number | null;
+  experiment?: AgentExperiment | null;
   mcpLambdaId?: string | null;
   mcpLambdaName?: string | null;
   embed?: (AgentEmbedSettings & { publishedAt?: string | null }) | null;
@@ -205,6 +272,36 @@ export interface CreateSessionInput {
   ttlSeconds?: number;
   /** pin the session to one site (e.g. https://app.example.com) */
   origin?: string;
+  /**
+   * Up to 5 tags (key `^[a-zA-Z][a-zA-Z0-9_]{0,31}$`, value 1-64
+   * characters; keys starting with `$` are Lambforge's): copied to every
+   * conversation of the session - group usage by them, budget them.
+   */
+  tags?: Record<string, string>;
+  /** narrow the agent for this session (never widens it) */
+  options?: AgentSessionOptions;
+}
+
+/** Per-session overrides: they only narrow what the agent may do. */
+export interface AgentSessionOptions {
+  /** one of the agent's session models (Publish -> Session options) */
+  model?: string;
+  /** keep only these of the agent's tools */
+  allowTools?: string[];
+  /** drop these tools */
+  denyTools?: string[];
+  /** at most the agent's own limit */
+  maxAnswerTokens?: number;
+  /** false = no files in this session (true never turns them on) */
+  attachments?: boolean;
+  /** false = no thumbs in this session */
+  feedback?: boolean;
+  /** false = no live answer text (`delta` events) */
+  liveAnswer?: boolean;
+  /** values for the agent's declared `{{name}}` variables (<= 1000 characters each) */
+  variables?: Record<string, string>;
+  /** pin an instruction version (testing) */
+  instructionVersion?: number;
 }
 
 // ------------------------------------------------ skills and knowledge (S3)
@@ -334,6 +431,64 @@ export interface UsageOptions {
   from?: string;
   /** last day `YYYY-MM-DD` (UTC), default today */
   to?: string;
+  /** only conversations with this session tag: `"key=value"` (then
+      `subjects` is empty) */
+  tag?: string;
+  /** adds `tags`: the top 50 values of this tag key by cost */
+  groupByTag?: string;
+  /** every day of the window in `days`, zeros included (for charts) */
+  fillDays?: boolean;
+}
+
+/** `lf.usage.csv()`: the rows to export. */
+export type UsageCsvGroupBy =
+  | 'day'
+  | 'model'
+  | 'agent'
+  | 'subject'
+  | 'conversation'
+  | `tag:${string}`;
+
+export interface UsageCsvOptions extends Omit<UsageOptions, 'groupByTag' | 'fillDays'> {
+  /** one row per day, model, agent, subject, conversation or tag value */
+  groupBy: UsageCsvGroupBy;
+}
+
+/** `lf.usage.conversations()`: newest first, a page at a time. */
+export interface ConversationUsageOptions {
+  agentId?: string;
+  subject?: string;
+  /** `"key=value"` */
+  tag?: string;
+  from?: string;
+  to?: string;
+  /** 1-100, default 25 */
+  limit?: number;
+  /** `nextCursor` of the page before */
+  after?: string;
+}
+
+/** What one conversation cost. */
+export interface ConversationUsage {
+  id: string;
+  agentId: string;
+  subject?: string | null;
+  tags?: Record<string, string> | null;
+  title?: string | null;
+  kind?: ConversationKind | null;
+  instructionVersion?: number | null;
+  messageCount?: number | null;
+  /** the models that answered */
+  models?: string[] | null;
+  createdAt?: string | null;
+  lastMessageAt?: string | null;
+  usage?: UsageTotals | null;
+}
+
+export interface Page<T> {
+  items: T[];
+  /** pass as `after` for the next page; null = the last page */
+  nextCursor?: string | null;
 }
 
 export interface UsageTotals {
@@ -377,10 +532,12 @@ export interface AgentUsageReport {
   /** one row per day that had usage, oldest first */
   days: Array<UsageTotals & { date: string }>;
   /** most expensive first */
-  agents: Array<UsageTotals & { agentId: string }>;
+  agents: Array<UsageTotals & { agentId: string; name?: string | null; modelName?: string | null }>;
   models: Array<UsageTotals & { modelName: string }>;
   /** the 10 most expensive visitors */
   subjects: Array<UsageTotals & { subject: string }>;
+  /** with `groupByTag`: the top 50 values of that tag by cost */
+  tags?: Array<UsageTotals & { key: string; value: string }> | null;
   /** the project's spend this month and today against its plan's caps */
   month: UsageSpendWindow;
   today: UsageSpendWindow;
@@ -389,5 +546,232 @@ export interface AgentUsageReport {
   includedTokensPerMonth: number;
   monthTokens: number;
   feedback: UsageFeedback;
-  feedbackByAgent: Array<UsageFeedback & { agentId: string }>;
+  feedbackByAgent: Array<UsageFeedback & { agentId: string; name?: string | null }>;
+}
+
+// ----------------------------------------------------------- budgets (E)
+
+/**
+ * A customer budget, at the model's list price in the project's currency:
+ * `default` = every visitor, `subject` = one visitor (replaces the default
+ * for them), `tag` = one budget shared by every conversation with the tag.
+ */
+export interface AgentBudget {
+  id: string;
+  scope: 'default' | 'subject' | 'tag';
+  subject?: string | null;
+  tagKey?: string | null;
+  tagValue?: string | null;
+  /** null = no limit */
+  daily?: number | null;
+  monthly?: number | null;
+  updatedAt?: string | null;
+}
+
+/** Upserted by scope + target; null = no limit, >= 0. */
+export interface AgentBudgetInput {
+  scope: 'default' | 'subject' | 'tag';
+  subject?: string;
+  tagKey?: string;
+  tagValue?: string;
+  daily?: number | null;
+  monthly?: number | null;
+}
+
+export interface AgentBudgetWindow {
+  scope: string;
+  /** the visitor or `key=value` */
+  target: string;
+  /** `day` or `month` */
+  period: string;
+  spent: number;
+  reserved: number;
+  cap: number;
+  remaining: number;
+}
+
+export interface AgentBudgetStatus {
+  currency: string;
+  windows: AgentBudgetWindow[];
+}
+
+// ---------------------------------------------------------- webhooks (F)
+
+export type WebhookEventType =
+  | 'answer.finished'
+  | 'answer.failed'
+  | 'conversation.started'
+  | 'spend.warning'
+  | 'budget.warning'
+  | 'budget.reached'
+  | 'webhook.test';
+
+export interface AgentWebhookInput {
+  name?: string;
+  /** public https only */
+  url?: string;
+  events?: WebhookEventType[];
+  /** only these agents (empty = all) */
+  agentIds?: string[];
+  /** answer.finished carries the answer's text */
+  includeText?: boolean;
+  active?: boolean;
+}
+
+export interface AgentWebhookDelivery {
+  id: string;
+  webhookId?: string | null;
+  eventId?: string | null;
+  event?: WebhookEventType | string | null;
+  status?: 'pending' | 'delivered' | 'failed' | null;
+  attempts?: number | null;
+  /** the HTTP status your endpoint answered */
+  lastStatus?: number | null;
+  lastError?: string | null;
+  durationMs?: number | null;
+  createdAt?: string | null;
+  deliveredAt?: string | null;
+  nextAttemptAt?: string | null;
+  payload?: unknown;
+}
+
+export interface AgentWebhook {
+  id: string;
+  name?: string | null;
+  url: string;
+  events?: string[] | null;
+  agentIds?: string[] | null;
+  includeText?: boolean | null;
+  active?: boolean | null;
+  /** the first characters of the secret, to tell secrets apart */
+  secretPrefix?: string | null;
+  /** failures in a row; at 50 the webhook turns itself off */
+  failureCount?: number | null;
+  disabledReason?: string | null;
+  lastDelivery?: AgentWebhookDelivery | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+/** `secret` (`whsec_...`) is shown only now - keep it for verifyWebhook. */
+export interface CreatedAgentWebhook {
+  secret: string;
+  webhook: AgentWebhook;
+}
+
+export interface WebhookDeliveryOptions {
+  webhookId?: string;
+  limit?: number;
+  after?: string;
+}
+
+export interface WebhookTokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  cachedTokens: number;
+  totalTokens: number;
+}
+
+/** The data of each webhook event type. */
+export interface WebhookEventData {
+  'answer.finished': {
+    conversationId: string;
+    messageId: string;
+    agentId: string;
+    agentName: string;
+    subject: string;
+    tags?: Record<string, string> | null;
+    model: string;
+    fallbackUsed?: boolean;
+    instructionVersion?: number | null;
+    usage: WebhookTokenUsage;
+    costAmount: number;
+    listCostAmount: number;
+    currency: string;
+    durationMs: number;
+    /** webhooks with includeText */
+    text?: string;
+    /** answers to `send(text, { output })` */
+    data?: unknown;
+  };
+  'answer.failed': {
+    conversationId: string;
+    agentId: string;
+    subject: string;
+    tags?: Record<string, string> | null;
+    code: AgentErrorCode | string;
+    message: string;
+  };
+  'conversation.started': {
+    conversationId: string;
+    agentId: string;
+    subject: string;
+    tags?: Record<string, string> | null;
+    kind: ConversationKind;
+  };
+  'spend.warning': { window: 'month' | 'day'; spent: number; cap: number; percent: number };
+  'budget.warning': BudgetEventData;
+  'budget.reached': BudgetEventData;
+  'webhook.test': Record<string, unknown>;
+}
+
+export interface BudgetEventData {
+  scope: string;
+  target: string;
+  period: string;
+  spent: number;
+  cap: number;
+  percent: number;
+}
+
+/** The POST body Lambforge sends to a webhook (what verifyWebhook returns). */
+export type WebhookEvent = {
+  [K in WebhookEventType]: {
+    /** `evt_<24 hex>` - the same on every retry: dedupe by it */
+    id: string;
+    type: K;
+    createdAt: string;
+    projectId: string;
+    data: WebhookEventData[K];
+  };
+}[WebhookEventType];
+
+// ------------------------------------------- instruction versions (B)
+
+export interface AgentInstructionVersion {
+  version: number;
+  instructions: string;
+  note?: string | null;
+  createdBy?: string | null;
+  createdAt?: string | null;
+  /** the version the agent uses now */
+  current?: boolean | null;
+}
+
+export interface AgentExperimentArm {
+  version: number;
+  conversations: number;
+  answers: number;
+  totalTokens: number;
+  costAmount: number;
+  listCostAmount: number;
+  costPerAnswer: number;
+  feedback?: UsageFeedback | null;
+}
+
+export interface AgentExperimentResult {
+  active: boolean;
+  versionA?: number | null;
+  versionB?: number | null;
+  split?: number | null;
+  startedAt?: string | null;
+  arms: AgentExperimentArm[];
+}
+
+export interface SetExperimentInput {
+  active: boolean;
+  /** the version to test against the current one */
+  versionB?: number;
+  /** % of new conversations that get B (1-99) */
+  split?: number;
 }

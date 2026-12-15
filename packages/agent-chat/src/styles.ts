@@ -129,6 +129,7 @@ header select {
 @keyframes lf-caret { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .msg.live > :last-child::after { animation: none; } }
 .tools { font-size: 12px; color: var(--_muted); margin-top: 4px; }
+.cost { font-size: 12px; color: var(--_muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
 .rate { display: flex; align-items: center; gap: 2px; margin-top: -6px; }
 .thumb {
   border: 0; background: transparent; color: var(--_muted);

@@ -71,3 +71,27 @@ explicit `send(text, { credential })` wins.
   documents ask for these fields, so this version needs the API with
   ratings.
 - Test: `test/agents.test.ts` "feedback ...".
+
+## Plan 67: usage controls and the developer kit (0.0.12)
+
+- Usage: `lf.usage.get({ tag, groupByTag, fillDays })`, `lf.usage.csv({ groupBy })`
+  (`projectAgentUsageCsv`), `lf.usage.conversations()` (`projectAgentConversationUsage`, cursor
+  pages). `fillUsageDays(report)` fills missing days client side.
+- Budgets (`agentBudgets`, `setAgentBudget`, `deleteAgentBudget`, `agentBudgetStatus`) and webhooks
+  (`agentWebhooks`, `createAgentWebhook`, ... `redeliverAgentWebhook`) on `Lambforge`; instruction
+  versions and A/B experiments on `lf.agents`.
+- Sessions: `tags` + `options` (`AgentSessionOptions`); `send(text, { output })` (JSON Schema) ->
+  the answer's `message.data`; a preview's `done.data.cost` (`AnswerCost`).
+- Errors: every `LambforgeError` has a `hint` (`ERROR_HINTS`); `agent-key:` refusals map by message
+  pattern (`KEY_REFUSALS` in `src/errors.ts`) - keep them in step with graphql-server
+  `core/permissions/agent-key.ts` wording.
+- `@lambforge/agents/node`: `verifyWebhook` / `signWebhook` / `WEBHOOK_HEADERS`. The HMAC key is the
+  whole secret string (`whsec_...`) as UTF-8.
+- `@lambforge/agents/testing`: `createMockAgentClient` (a real AgentClient: `getToken` 'mock',
+  `WebSocket: false`, polls every 10 ms, an in-memory fetch answering the visitor operations;
+  `client.mock.sent / calls / conversations`) and `createMockLambforge` (usage / csv /
+  conversations, budgets, webhooks, agents + versions + experiments, sessions; `answer` hook;
+  `mockRefusal('code: message')`). Server-side only for the Lambforge mock (it refuses a browser
+  like the real class).
+- Test: `test/p67.test.ts`.
+

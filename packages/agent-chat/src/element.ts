@@ -4,6 +4,7 @@ import { html, LitElement, property, svg, unsafeCSS } from '@rxdi/lit-html';
 import { defer, Observable } from 'rxjs';
 import { finalize } from 'rxjs/operators';
 
+import { formatMoney, formatNumber } from './format';
 import { renderMarkdown } from './markdown';
 import {
   addFiles,
@@ -69,6 +70,7 @@ const icon = (paths: unknown) =>
  * @attr {string} url - the API (default `https://api.lambforge.com`)
  * @attr {string} turnstile-sitekey - your own Turnstile widget instead of the hosted one
  * @attr {string} turnstile-url - the hosted bot check page
+ * @attr {boolean} show-cost - under each answer what it cost (sessions whose `done` events carry a cost: the dashboard preview)
  *
  * @prop {AgentClient} client - an AgentClient you built yourself (wins over the attributes)
  * @prop {() => Promise<SessionToken | string>} getToken - your token source
@@ -100,6 +102,7 @@ const icon = (paths: unknown) =>
  * @csspart thumb-up
  * @csspart thumb-down
  * @csspart feedback-comment - the "what was wrong" box after a thumbs down
+ * @csspart cost - "€0.0042 · 1,234 tokens · model" under an answer (show-cost)
  *
  * @cssprop --lf-chat-accent - buttons, the visitor's bubbles (#4f46e5)
  * @cssprop --lf-chat-accent-fg
@@ -152,6 +155,8 @@ export class LambforgeAgentChat extends LitElement {
   @property({ attribute: 'token-url' }) tokenUrl = '';
   @property({ attribute: 'turnstile-sitekey' }) turnstileSitekey = '';
   @property({ attribute: 'turnstile-url' }) turnstileUrl = '';
+  /** under each answer what it cost (when the done event carries it) */
+  @property({ type: Boolean, attribute: 'show-cost', reflect: true }) showCost = false;
 
   /** An AgentClient you built yourself (wins over the attributes). */
   @property({ attribute: false }) client?: AgentClient;
@@ -591,6 +596,20 @@ export class LambforgeAgentChat extends LitElement {
     `;
   }
 
+  /** `€0.0042 · 1,234 tokens · model` (Intl, the chat's locale) */
+  costLine(m: ChatMessage): string {
+    const c = m.cost;
+    if (!c) return '';
+    const locale = this.locale || this.ownerDocument.documentElement.lang || 'en';
+    return [
+      formatMoney(c.costAmount, c.currency, locale),
+      `${formatNumber(c.totalTokens, locale)} ${this.t.tokens}`,
+      c.model,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+
   private bubble(m: ChatMessage, state: ChatState) {
     if (m.role === 'user') {
       return html`<div class="msg user" part="message user">${m.text}${m.attachments?.length
@@ -600,6 +619,7 @@ export class LambforgeAgentChat extends LitElement {
     return html`<div class="msg assistant" part="message assistant">
       ${renderMarkdown(m.text)}
       ${m.tools.length ? html`<div class="tools">${this.t.usedTools}: ${m.tools.join(', ')}</div>` : ''}
+      ${this.showCost && m.cost ? html`<div class="cost" part="cost">${this.costLine(m)}</div>` : ''}
     </div>
     ${this.feedback(m, state)}`;
   }

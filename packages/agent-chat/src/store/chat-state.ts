@@ -1,4 +1,4 @@
-import type { AgentErrorCode, AgentMessage, EmbedAgent, FeedbackRating } from '@lambforge/agents';
+import type { AgentErrorCode, AgentMessage, AnswerCost, EmbedAgent, FeedbackRating } from '@lambforge/agents';
 
 export interface ChatMessage {
   id: string;
@@ -10,6 +10,10 @@ export interface ChatMessage {
   attachments: string[];
   /** assistant messages: the visitor's rating */
   feedback: FeedbackRating | null;
+  /** the run that wrote it (live messages only) */
+  runId?: string | null;
+  /** what the answer cost - the `done` event of a dashboard preview (show-cost) */
+  cost?: AnswerCost | null;
 }
 
 export type Notice =

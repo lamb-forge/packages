@@ -150,9 +150,10 @@ function withEvent(s: ChatState, event: AgentEvent): ChatState {
     };
   }
   if (event.type === 'delta') return withDelta({ ...s, conversationId }, event);
+  if (event.type === 'done') return withCost({ ...s, conversationId }, event);
   if (event.type === 'step') return withStep({ ...s, conversationId }, event);
   if (event.type !== 'message' || !event.data?.id) return { ...s, conversationId };
-  const message = toMessage(event.data);
+  const message = { ...toMessage(event.data), runId: event.runId ?? null };
   if (s.messages.some((m) => m.id === message.id)) return { ...s, conversationId };
   const messages = [...s.messages];
   const local =
@@ -185,4 +186,19 @@ function withDelta(s: ChatState, event: Extract<AgentEvent, { type: 'delta' }>):
   if (current && segment < current.segment) return s;
   if (current && segment === current.segment && text.length < current.text.length) return s;
   return { ...s, live: { runId: event.runId, segment, text } };
+}
+
+/** A preview's `done` carries what the answer cost: keep it on that answer. */
+function withCost(s: ChatState, event: Extract<AgentEvent, { type: 'done' }>): ChatState {
+  const cost = event.data?.cost;
+  if (!cost) return s;
+  const answers = s.messages
+    .map((m, i) => ({ m, i }))
+    .filter(({ m }) => m.role === 'assistant');
+  const target =
+    answers.filter(({ m }) => event.runId && m.runId === event.runId).pop() ?? answers.pop();
+  if (!target) return s;
+  const messages = [...s.messages];
+  messages[target.i] = { ...target.m, cost };
+  return { ...s, messages };
 }

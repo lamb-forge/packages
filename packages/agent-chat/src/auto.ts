@@ -1,4 +1,4 @@
-import { TAG } from './index';
+import { TAG } from './element';
 
 /**
  * The script-tag build (agent-chat.js): the element (registered by its

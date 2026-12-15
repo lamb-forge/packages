@@ -4,8 +4,23 @@ import { DOCS } from './documents';
 import { LambforgeError } from './errors';
 import { DEFAULT_URL, Endpoint, FetchLike, request$ } from './http';
 import {
+  AgentBudget,
+  AgentBudgetInput,
+  AgentBudgetStatus,
   AgentEmbedSettings,
+  AgentExperimentResult,
+  AgentInstructionVersion,
   AgentUsageReport,
+  AgentWebhook,
+  AgentWebhookDelivery,
+  AgentWebhookInput,
+  ConversationUsage,
+  ConversationUsageOptions,
+  CreatedAgentWebhook,
+  Page,
+  SetExperimentInput,
+  UsageCsvOptions,
+  WebhookDeliveryOptions,
   AgentSkillInput,
   CreateAgentInput,
   CreateSessionInput,
@@ -25,6 +40,12 @@ import {
   UsageOptions,
 } from './types';
 
+/** Only the options given (drops undefined, null and ''). */
+const given = (options: object): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(options).filter(([, v]) => v !== undefined && v !== null && v !== ''),
+  );
+
 export interface LambforgeOptions {
   /** a secret agent key (`lfk_...`) - server side only */
   apiKey: string;
@@ -39,7 +60,8 @@ export interface LambforgeOptions {
  * Server side: manage the project's agents, skills and knowledge and mint
  * visitor sessions with a secret agent key. The key needs the scopes it
  * uses (`agents:manage`, `agents:session`, `skills:manage`,
- * `knowledge:manage`, `embeddings:create`, `usage:read`) - chosen when the key is created
+ * `knowledge:manage`, `embeddings:create`, `usage:read`,
+ * `budgets:manage`, `webhooks:manage`) - chosen when the key is created
  * in the dashboard.
  */
 export class Lambforge {
@@ -109,6 +131,26 @@ export class Lambforge {
     /** the collections the agent searches (replaces the list) - needs `knowledge:manage` */
     setKnowledge: (id: string, collections: string[]): Observable<boolean> =>
       this.call$(DOCS.setAgentKnowledge, { agentId: id, collections }, 'setAgentKnowledge'),
+    /** the saved instruction versions (the last 20 + any an experiment uses), newest first */
+    versions: (id: string): Observable<AgentInstructionVersion[]> =>
+      this.call$(DOCS.instructionVersions, { agentId: id }, 'projectAgentInstructionVersions'),
+    /** make an earlier version current again (saved as a new version) */
+    restore: (id: string, version: number, note?: string): Observable<ProjectAgent> =>
+      this.call$(
+        DOCS.restoreInstructions,
+        given({ agentId: id, version, note }),
+        'restoreProjectAgentInstructions',
+      ),
+    /** the A/B test's results per version (default the last 30 days) */
+    experiment: (id: string, days?: number): Observable<AgentExperimentResult> =>
+      this.call$(DOCS.experiment, given({ agentId: id, days }), 'projectAgentExperiment'),
+    /** start (`active: true, versionB, split`) or stop (`active: false`) an A/B test */
+    setExperiment: (id: string, input: SetExperimentInput): Observable<ProjectAgent> =>
+      this.call$(
+        DOCS.setExperiment,
+        given({ agentId: id, active: input.active, versionB: input.versionB, split: input.split }),
+        'setProjectAgentExperiment',
+      ),
   };
 
   /** Project skills - the key needs `skills:manage`. */
@@ -234,18 +276,105 @@ export class Lambforge {
     get: (options: UsageOptions = {}): Observable<AgentUsageReport> =>
       this.call$(
         DOCS.usage,
-        {
-          projectId: this.projectId,
-          ...Object.fromEntries(
-            Object.entries(options).filter(([, v]) => v !== undefined && v !== null && v !== ''),
-          ),
-        },
+        { projectId: this.projectId, ...given(options) },
         'projectAgentUsage',
+      ),
+    /**
+     * The same numbers as CSV (header row + one row per group): columns
+     * group, conversations, requests, promptTokens, completionTokens,
+     * cachedTokens, totalTokens, costAmount, listCostAmount, currency.
+     */
+    csv: (options: UsageCsvOptions): Observable<string> =>
+      this.call$(
+        DOCS.usageCsv,
+        { projectId: this.projectId, ...given(options) },
+        'projectAgentUsageCsv',
+      ),
+    /** What each conversation cost, newest first (pass `nextCursor` as `after`). */
+    conversations: (options: ConversationUsageOptions = {}): Observable<Page<ConversationUsage>> =>
+      this.call$(
+        DOCS.conversationUsage,
+        { projectId: this.projectId, ...given(options) },
+        'projectAgentConversationUsage',
+      ),
+  };
+
+  /**
+   * Customer budgets (list price, the project's currency): per visitor
+   * (`subject`), a default for every visitor, or per session tag (shared,
+   * e.g. a school). A run over budget is refused with `budget-reached`.
+   * Reads need `usage:read` or `budgets:manage`; writes `budgets:manage`.
+   */
+  readonly budgets = {
+    list: (): Observable<AgentBudget[]> =>
+      this.call$(DOCS.budgets, { projectId: this.projectId }, 'agentBudgets'),
+    /** create or replace the budget of that scope + target */
+    set: (budget: AgentBudgetInput): Observable<AgentBudget> =>
+      this.call$(DOCS.setBudget, { projectId: this.projectId, budget }, 'setAgentBudget'),
+    delete: (id: string): Observable<boolean> =>
+      this.call$(DOCS.deleteBudget, { projectId: this.projectId, id }, 'deleteAgentBudget'),
+    /** the budget windows that apply to a visitor and / or tags, with what is left */
+    status: (
+      options: { subject?: string; tags?: Record<string, string> } = {},
+    ): Observable<AgentBudgetStatus> =>
+      this.call$(
+        DOCS.budgetStatus,
+        { projectId: this.projectId, ...given(options) },
+        'agentBudgetStatus',
+      ),
+  };
+
+  /**
+   * Webhooks: Lambforge POSTs signed events (answer.finished, answer.failed,
+   * conversation.started, spend / budget warnings) to your https endpoint;
+   * check them with `verifyWebhook` from `@lambforge/agents/node`. The key
+   * needs `webhooks:manage`. At most 10 per project.
+   */
+  readonly webhooks = {
+    list: (): Observable<AgentWebhook[]> =>
+      this.call$(DOCS.webhooks, { projectId: this.projectId }, 'agentWebhooks'),
+    /** the `secret` is shown only in this answer - store it */
+    create: (webhook: AgentWebhookInput): Observable<CreatedAgentWebhook> =>
+      this.call$(DOCS.createWebhook, { projectId: this.projectId, webhook }, 'createAgentWebhook'),
+    update: (id: string, webhook: AgentWebhookInput): Observable<AgentWebhook> =>
+      this.call$(
+        DOCS.updateWebhook,
+        { projectId: this.projectId, id, webhook },
+        'updateAgentWebhook',
+      ),
+    delete: (id: string): Observable<boolean> =>
+      this.call$(DOCS.deleteWebhook, { projectId: this.projectId, id }, 'deleteAgentWebhook'),
+    /** a new secret (shown once); the old one stops at once */
+    rotate: (id: string): Observable<CreatedAgentWebhook> =>
+      this.call$(
+        DOCS.rotateWebhook,
+        { projectId: this.projectId, id },
+        'rotateAgentWebhookSecret',
+      ),
+    /** sends a `webhook.test` event; emits its delivery */
+    test: (id: string): Observable<AgentWebhookDelivery> =>
+      this.call$(DOCS.testWebhook, { projectId: this.projectId, id }, 'testAgentWebhook'),
+    /** recent deliveries (kept 30 days), newest first */
+    deliveries: (options: WebhookDeliveryOptions = {}): Observable<Page<AgentWebhookDelivery>> =>
+      this.call$(
+        DOCS.webhookDeliveries,
+        { projectId: this.projectId, ...given(options) },
+        'agentWebhookDeliveries',
+      ),
+    /** send a delivery again (same event id) */
+    redeliver: (deliveryId: string): Observable<AgentWebhookDelivery> =>
+      this.call$(
+        DOCS.redeliverWebhook,
+        { projectId: this.projectId, deliveryId },
+        'redeliverAgentWebhook',
       ),
   };
 
   readonly sessions = {
-    /** A session for one of your users - hand `token` to the browser. */
+    /**
+     * A session for one of your users - hand `token` to the browser.
+     * `tags` group its usage and budgets; `options` narrow the agent.
+     */
     create: (input: CreateSessionInput): Observable<SessionToken> =>
       this.call$(DOCS.createSession, { ...input }, 'createAgentSession'),
   };

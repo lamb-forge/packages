@@ -171,4 +171,18 @@ describe('chatReducer', () => {
     const idle = run(ev({ type: 'step', seq: 0, data: { step: 1, tool: 'X' } } as never));
     assert.equal(idle.notice, null);
   });
+
+  it('show-cost: a done event with a cost lands on that run\'s answer', () => {
+    const cost = { costAmount: 0.0042, listCostAmount: 0.0042, currency: 'EUR', totalTokens: 1234, model: 'm/x' };
+    const s = run(
+      agentsLoaded({ agents: [{ id: 'a1', name: 'Support' }], agentId: 'a1' }),
+      sendMessage({ agentId: 'a1', conversationId: null, text: 'hi' }),
+      ev({ type: 'message', runId: 'r1', data: { id: 'm1', role: 'user', text: 'hi' } } as never),
+      ev({ type: 'message', seq: 2, runId: 'r1', data: { id: 'm2', role: 'assistant', text: 'one' } } as never),
+      ev({ type: 'message', seq: 3, runId: 'r2', data: { id: 'm3', role: 'assistant', text: 'two' } } as never),
+      ev({ type: 'done', seq: 4, runId: 'r1', data: { cost } } as never),
+      ev({ type: 'done', seq: 5, runId: 'r2', data: { usage: { totalTokens: 3 } } } as never),
+    );
+    assert.deepEqual(s.messages.map((m) => [m.id, m.cost ?? null]), [['m1', null], ['m2', cost], ['m3', null]]);
+  });
 });

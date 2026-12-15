@@ -12,7 +12,8 @@ npm install @lambforge/agents rxjs
 ## On your server: sessions (and agents)
 
 Create a **secret** agent key (`lfk_...`) in the dashboard with the scopes you
-need (`agents:session` to mint sessions, `agents:manage` to manage agents).
+need (`agents:session` to mint sessions, `agents:manage` to manage agents,
+`usage:read`, `budgets:manage`, `webhooks:manage`, ...).
 It never leaves your server.
 
 ```ts
@@ -263,14 +264,235 @@ lf.usage.get({ subject: user.id, days: 90 }).subscribe((u) => show(u.totals, u.d
 - A key limited to some agents must pass `agentId` (one of its agents).
 - The numbers are settled when an answer finishes; an answer still running
   shows in `month.reserved` / `today.reserved` only.
+- `agents` rows carry the agent's `name` and `modelName`, `feedbackByAgent`
+  rows its `name`.
+- Charts: pass `fillDays: true` and `days` has every day of the window,
+  the quiet ones as zeros (or `fillUsageDays(report)` on a report you
+  already have).
+
+**By your own groups (session tags).** Tag sessions (see below) and read
+the usage of one tag value, or split the report by a tag key:
+
+```ts
+// one school
+lf.usage.get({ tag: 'school=sofia-42', days: 30 });
+
+// every class, top 50 by cost: report.tags = [{ key, value, costAmount, ... }]
+lf.usage.get({ groupByTag: 'class' }).subscribe((u) => table(u.tags));
+```
+
+With `tag` the report's `subjects` is empty (the tag ledger has no
+visitors).
+
+**CSV** for a spreadsheet or your accountant - one row per `day`, `model`,
+`agent`, `subject`, `conversation` or `tag:<key>`; columns group,
+conversations, requests, promptTokens, completionTokens, cachedTokens,
+totalTokens, costAmount, listCostAmount, currency:
+
+```ts
+lf.usage.csv({ groupBy: 'tag:school', from: '2026-12-01' }).subscribe((csv) => res.type('text/csv').send(csv));
+```
+
+**Per conversation**, newest first, a page at a time:
+
+```ts
+lf.usage.conversations({ subject: user.id, limit: 25 }).subscribe(({ items, nextCursor }) => {
+  for (const c of items) console.log(c.title, c.models, c.usage?.costAmount, c.tags);
+  // next page: lf.usage.conversations({ subject: user.id, after: nextCursor })
+});
+```
+
+**On your own page**: answer the report from your server and show it with
+`<lambforge-agent-usage usage-url="/my/usage">` from `@lambforge/agent-chat`
+(cost cards, a bar per day, models, agents).
+
+## Session tags and options (server)
+
+A session can carry up to 5 **tags** (your own grouping - a school, a
+plan, a customer) and **options** that narrow the agent for that session
+only. Options never widen: fewer tools, a smaller answer, a feature off, a
+cheaper model from the agent's **session models** (dashboard -> the agent
+-> Publish -> Session options).
+
+```ts
+lf.sessions.create({
+  subject: student.id,
+  tags: { school: 'sofia-42', grade: '5' },  // key ^[a-zA-Z][a-zA-Z0-9_]{0,31}$, value 1-64 chars
+  options: {
+    model: 'google/gemini-2.5-flash',       // one of the agent's session models
+    denyTools: ['DeleteHomework'],          // or allowTools: [...]
+    maxAnswerTokens: 800,
+    attachments: false,                     // no files in this session
+    feedback: false,
+    liveAnswer: false,                      // no delta events
+    variables: { studentName: student.firstName }, // {{studentName}} in the instructions
+  },
+});
+```
+
+Tags go onto every conversation of the session; usage, CSV and budgets
+can then be read per tag. A refused tag or option fails with
+`session-option-refused` (the message says which). Anonymous and exchanged
+sessions take no tags or options.
+
+## Structured output (JSON answers)
+
+Give `send` a JSON Schema (root `type: 'object'`, at most 16 KB) and the
+answer comes as JSON matching it - the `message` event's `data`:
+
+```ts
+const schema = {
+  type: 'object',
+  properties: { total: { type: 'number' }, overdue: { type: 'array', items: { type: 'string' } } },
+  required: ['total', 'overdue'],
+};
+task.send('Sum up the open invoices', { output: schema }).subscribe((e) => {
+  if (e.type === 'message' && e.data.role === 'assistant') save(e.data.data); // { total, overdue }
+});
+```
+
+The server checks the answer against the schema and asks the model to
+repair it once; if it still does not match, the run ends with an `error`
+event `output-invalid`.
+
+## Budgets for your customers (server)
+
+Limit what each of your users (or groups) may spend, at the model's list
+price in the project's currency - inside the plan's included tokens too.
+Keys need `budgets:manage` to change budgets (`usage:read` is enough to
+read them).
+
+```ts
+lf.budgets.set({ scope: 'default', daily: 0.5, monthly: 5 });              // every visitor
+lf.budgets.set({ scope: 'subject', subject: 'vip-7', monthly: 50 });       // one visitor (replaces the default)
+lf.budgets.set({ scope: 'tag', tagKey: 'school', tagValue: 'sofia-42', monthly: 200 }); // shared by a tag
+
+lf.budgets.list();                      // AgentBudget[]
+lf.budgets.delete(id);
+lf.budgets.status({ subject: 'vip-7', tags: { school: 'sofia-42' } })
+  .subscribe(({ currency, windows }) => windows.forEach((w) => console.log(w.target, w.period, w.remaining)));
+```
+
+`null` means no limit. A run over a budget is refused with
+`budget-reached`; at 80 % and 100 % the webhooks get `budget.warning` /
+`budget.reached` (once per window).
+
+## Webhooks (server)
+
+Lambforge POSTs signed events to your https endpoint: `answer.finished`
+(tokens, cost, model, duration; the text with `includeText`),
+`answer.failed`, `conversation.started`, `spend.warning`,
+`budget.warning`, `budget.reached` and `webhook.test`. Keys need
+`webhooks:manage`; at most 10 per project. Failed deliveries are retried
+(1 min, 5 min, 30 min, 2 h, 6 h); 50 failures in a row turn the webhook
+off.
+
+```ts
+lf.webhooks
+  .create({ url: 'https://api.example.com/lambforge', events: ['answer.finished', 'budget.reached'] })
+  .subscribe(({ secret, webhook }) => saveSecret(webhook.id, secret)); // shown only now
+
+lf.webhooks.list();  lf.webhooks.update(id, { active: false });  lf.webhooks.delete(id);
+lf.webhooks.rotate(id);      // a new secret (shown once)
+lf.webhooks.test(id);        // sends webhook.test, emits the delivery
+lf.webhooks.deliveries({ webhookId: id, limit: 20 });  lf.webhooks.redeliver(deliveryId);
+```
+
+Check every request with `verifyWebhook` (Node). Give it the **raw** body
+(with Express: `express.raw({ type: 'application/json' })`):
+
+```ts
+import { verifyWebhook } from '@lambforge/agents/node';
+
+app.post('/lambforge', express.raw({ type: 'application/json' }), (req, res) => {
+  try {
+    const event = verifyWebhook({ body: req.body, headers: req.headers, secret: process.env.LAMBFORGE_WEBHOOK_SECRET! });
+    if (event.type === 'answer.finished') record(event.data.subject, event.data.costAmount);
+    res.sendStatus(200);
+  } catch (e) {
+    res.status(400).send(e.hint); // code webhook-invalid
+  }
+});
+```
+
+It checks `lambforge-webhook-signature: v1=<hex HMAC-SHA256(secret, "<timestamp>.<body>")>`
+(constant-time) and that `lambforge-webhook-timestamp` is within
+`toleranceSeconds` (default 300). The event `id` stays the same on every
+retry - dedupe by it. `signWebhook({ body, secret })` makes the headers for
+your own tests.
+
+## Instruction versions and A/B tests (server)
+
+Every change of an agent's instructions is saved as a version (the last
+20 are kept). Restore one, or test two against each other - a conversation
+keeps its version from start to end. The key needs `agents:manage`.
+
+```ts
+lf.agents.versions(agentId);                                  // newest first, `current` marked
+lf.agents.restore(agentId, 3, 'back to the short answers');   // saved as a new version
+lf.agents.setExperiment(agentId, { active: true, versionB: 5, split: 20 }); // 20 % get v5
+lf.agents.experiment(agentId, 14).subscribe(({ arms }) =>
+  arms.forEach((a) => console.log(a.version, a.costPerAnswer, a.feedback?.satisfaction)),
+);
+lf.agents.setExperiment(agentId, { active: false });         // stop
+```
+
+A session can pin a version for testing: `options: { instructionVersion: 4 }`.
+
+## Testing your code (`@lambforge/agents/testing`)
+
+No network, no key: the real `AgentClient` and `Lambforge` answered from
+memory.
+
+```ts
+import { createMockAgentClient, createMockLambforge, mockRefusal } from '@lambforge/agents/testing';
+
+// UI / client code: send() gives message, run-started, the answer, done
+const client = createMockAgentClient({
+  agents: [{ id: 'a1', name: 'Tutor' }],
+  reply: (text, { output }) => (output ? { text: '{}', data: { total: 3 } } : `You asked: ${text}`),
+  delayMs: 50,            // optional
+  cost: true,             // done events carry a cost (like the dashboard preview)
+});
+document.querySelector('lambforge-agent-chat')!.client = client;
+client.mock.sent;         // what was sent
+
+// server code (Node): usage, CSV, budgets, webhooks, versions, sessions
+const lf = createMockLambforge({ usage: { currency: 'EUR', days: [/* ... */] } });
+lf.mock.calls;            // every operation received
+createMockLambforge({
+  answer: (field) => {
+    if (field === 'setAgentBudget') throw mockRefusal('budget-reached: the school budget');
+  },
+});
+```
+
+`reply` may return a string, `{ text, data }`, a Promise or an Observable;
+throwing `mockRefusal('code: message')` ends the run with that error
+event. `answer` returning `undefined` keeps the mock's own answer.
 
 ## Errors
 
-Failures are `LambforgeError` with a `code`: `limit-reached`,
-`cap-reached`, `agent-unavailable`, `session-expired`,
-`credential-expired`, `aborted`, `timeout`, `internal`, `unauthorized`,
-`embeddings-off`, `embeddings-cap-reached`,
-`bad-request`, `network`, and for files `attachments-off`,
-`attachments-unsupported`, `attachment-invalid`, `attachment-too-large`,
-`attachment-limit`, `attachment-missing`, `attachment-not-uploaded`. A refused session is renewed once
-automatically; a message is never resent.
+Failures are `LambforgeError` with a `code` and a `hint` - one sentence
+saying what to do (`ERROR_HINTS`, `hintFor(code)`; a run's `error` event
+carries the server's hint in `data.hint`):
+
+```ts
+lf.budgets.set({ scope: 'default', daily: 1 }).subscribe({
+  error: (e: LambforgeError) => console.error(e.code, e.hint),
+  // scope-missing  Add the scope to this key in the dashboard (Agents -> Keys) or with gcli agent:key:update <id> --add-scope <scope>.
+});
+```
+
+| Code | |
+|---|---|
+| `limit-reached`, `cap-reached`, `budget-reached` | a conversation, the project's spend cap, a customer budget |
+| `agent-unavailable`, `session-expired`, `credential-expired`, `unauthorized` | session and agent |
+| `aborted`, `timeout`, `internal`, `network`, `bad-request` | the run / the call |
+| `embeddings-off`, `embeddings-cap-reached` | the Embeddings API |
+| `attachments-off`, `attachments-unsupported`, `attachment-invalid`, `attachment-too-large`, `attachment-limit`, `attachment-missing`, `attachment-not-uploaded` | files |
+| `output-invalid`, `session-option-refused`, `webhook-invalid` | structured output, session options, webhooks |
+| `scope-missing`, `wrong-key-kind`, `wrong-project`, `unknown-agent`, `origin-not-allowed`, `pass-agent-id` | the agent key refused the call |
+
+A refused session is renewed once automatically; a message is never
+resent.

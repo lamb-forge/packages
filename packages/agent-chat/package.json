@@ -1,7 +1,7 @@
 {
   "name": "@lambforge/agent-chat",
-  "version": "0.0.10",
-  "description": "<lambforge-agent-chat>: a chat with your Lambforge agent on any site - one script tag or a web component (@rhtml/component + @rxdi/redux-store)",
+  "version": "0.0.11",
+  "description": "<lambforge-agent-chat> and <lambforge-agent-usage>: a chat with your Lambforge agent and its usage on any site - one script tag or a web component (@rhtml/component + @rxdi/redux-store)",
   "license": "MIT",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
@@ -14,7 +14,8 @@
       "import": "./dist/index.mjs",
       "require": "./dist/index.cjs"
     },
-    "./agent-chat.js": "./dist/agent-chat.js"
+    "./agent-chat.js": "./dist/agent-chat.js",
+    "./agent-usage.js": "./dist/agent-usage.js"
   },
   "sideEffects": true,
   "files": [
@@ -44,7 +45,7 @@
     "test": "node scripts/test.mjs"
   },
   "dependencies": {
-    "@lambforge/agents": "^0.0.10",
+    "@lambforge/agents": "^0.0.12",
     "rxjs": "^7.8.2"
   },
   "devDependencies": {

@@ -4,7 +4,8 @@
  * all bundled into the package - their types must not leak to your app.
  * `test/public-types.check.ts` keeps this file in sync with the element.
  */
-import type { AgentClient, AgentErrorCode, SessionToken } from '@lambforge/agents';
+import type { AgentClient, AgentErrorCode, AgentUsageReport, SessionToken } from '@lambforge/agents';
+import type { Observable } from 'rxjs';
 
 export declare const TAG = 'lambforge-agent-chat';
 
@@ -41,6 +42,8 @@ export interface ChatStrings {
   sendFeedback: string;
   skipFeedback: string;
   thanks: string;
+  /** after the token count under an answer (show-cost) */
+  tokens: string;
   errors: Record<AgentErrorCode | 'default', string>;
 }
 
@@ -109,6 +112,12 @@ export declare class LambforgeAgentChat extends HTMLElement {
   turnstileSitekey: string;
   /** attribute `turnstile-url`: another hosted Turnstile page */
   turnstileUrl: string;
+  /**
+   * attribute `show-cost`: under each answer what it cost,
+   * "€0.0042 · 1,234 tokens · model" - when the `done` event carries a
+   * cost (the dashboard preview).
+   */
+  showCost: boolean;
   /** An AgentClient you built yourself (wins over the attributes). */
   client?: AgentClient;
   /** Your token source, when not using `token-url`. */
@@ -160,8 +169,115 @@ export declare class LambforgeAgentChat extends HTMLElement {
   ): void;
 }
 
+/** Money in the locale (`€0.0042`: up to 4 decimals below 1). */
+export declare function formatMoney(amount: number, currency: string, locale?: string): string;
+export declare function formatNumber(value: number, locale?: string): string;
+
+// ------------------------------------------------ <lambforge-agent-usage>
+
+export declare const USAGE_TAG = 'lambforge-agent-usage';
+
+/** Every text <lambforge-agent-usage> shows - override any with `.strings`. */
+export interface UsageStrings {
+  title: string;
+  cost: string;
+  conversations: string;
+  /** model calls (one answer can take several) */
+  requests: string;
+  tokens: string;
+  perDay: string;
+  models: string;
+  agents: string;
+  model: string;
+  agent: string;
+  loading: string;
+  /** a report without any usage */
+  empty: string;
+  error: string;
+}
+
+export declare const USAGE_LOCALES: Record<string, UsageStrings>;
+
+export declare function usageStringsFor(
+  locale: string | null | undefined,
+  overrides?: Partial<UsageStrings>,
+): UsageStrings;
+
+/** Your loader of the report (it calls your server, which calls lf.usage.get). */
+export type UsageReportSource = (options: {
+  days: number;
+}) => AgentUsageReport | Promise<AgentUsageReport> | Observable<AgentUsageReport>;
+
+/** The events of <lambforge-agent-usage> (`error` here is a CustomEvent). */
+export interface AgentUsageEventMap {
+  /** a report is shown */
+  load: CustomEvent<{ report: AgentUsageReport }>;
+  error: CustomEvent<{ code: string; message: string }>;
+}
+
+/**
+ * What your agents cost, on your own page: totals, a bar per day, models
+ * and agents. The report comes from YOUR server (`lf.usage.get()` with a
+ * `usage:read` key): `usage-url`, `.report` or `.getReport`.
+ *
+ * @customElement lambforge-agent-usage
+ * @fires load - `{ report }`
+ * @fires error - `{ code, message }`
+ */
+export declare class LambforgeAgentUsage extends HTMLElement {
+  /** attribute `usage-url`: GET, answers the report as JSON (`?days=N` is added) */
+  usageUrl: string;
+  /** the window asked for, default 30 */
+  days: number;
+  theme: 'light' | 'dark';
+  /** `en`, `bg` (default: the page's `lang`) */
+  locale: string;
+  /** a report you already have (wins over the other sources) */
+  report?: AgentUsageReport;
+  /** your loader, when not using `usage-url` */
+  getReport?: UsageReportSource;
+  /** Override any text (see UsageStrings). */
+  strings: Partial<UsageStrings>;
+  /** The texts in use (locale + overrides). */
+  readonly t: UsageStrings;
+  /** Load the report again. */
+  reload(): void;
+
+  addEventListener<K extends keyof AgentUsageEventMap>(
+    type: K,
+    listener: (this: LambforgeAgentUsage, ev: AgentUsageEventMap[K]) => unknown,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  addEventListener<K extends Exclude<keyof HTMLElementEventMap, keyof AgentUsageEventMap>>(
+    type: K,
+    listener: (this: LambforgeAgentUsage, ev: HTMLElementEventMap[K]) => unknown,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  addEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  removeEventListener<K extends keyof AgentUsageEventMap>(
+    type: K,
+    listener: (this: LambforgeAgentUsage, ev: AgentUsageEventMap[K]) => unknown,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener<K extends Exclude<keyof HTMLElementEventMap, keyof AgentUsageEventMap>>(
+    type: K,
+    listener: (this: LambforgeAgentUsage, ev: HTMLElementEventMap[K]) => unknown,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject,
+    options?: boolean | EventListenerOptions,
+  ): void;
+}
+
 declare global {
   interface HTMLElementTagNameMap {
     'lambforge-agent-chat': LambforgeAgentChat;
+    'lambforge-agent-usage': LambforgeAgentUsage;
   }
 }

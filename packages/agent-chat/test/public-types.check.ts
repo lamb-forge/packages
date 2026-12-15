@@ -6,7 +6,9 @@
 import type * as Public from '../types/index';
 import { LambforgeAgentChat } from '../src/element';
 import { HOSTED_TURNSTILE_URL, turnstileToken } from '../src/turnstile';
-import { ChatStrings, LOCALES, stringsFor } from '../src/strings';
+import { ChatStrings, LOCALES, stringsFor, USAGE_LOCALES, UsageStrings, usageStringsFor } from '../src/strings';
+import { formatMoney, formatNumber } from '../src/format';
+import { LambforgeAgentUsage, USAGE_TAG } from '../src/usage-element';
 
 type Own = Exclude<
   keyof Public.LambforgeAgentChat,
@@ -22,3 +24,19 @@ export const helpers: {
   turnstileToken: typeof Public.turnstileToken;
   HOSTED_TURNSTILE_URL: typeof Public.HOSTED_TURNSTILE_URL;
 } = { stringsFor, LOCALES, turnstileToken, HOSTED_TURNSTILE_URL };
+
+type OwnUsage = Exclude<
+  keyof Public.LambforgeAgentUsage,
+  keyof HTMLElement | 'addEventListener' | 'removeEventListener'
+>;
+export const usageElement = (real: LambforgeAgentUsage): Pick<Public.LambforgeAgentUsage, OwnUsage> => real;
+export const usageStrings = (real: UsageStrings): Public.UsageStrings => real;
+export const usageBack = (pub: Public.UsageStrings): UsageStrings => pub;
+export const usageHelpers: {
+  usageStringsFor: typeof Public.usageStringsFor;
+  USAGE_LOCALES: typeof Public.USAGE_LOCALES;
+  USAGE_TAG: typeof Public.USAGE_TAG;
+  formatMoney: typeof Public.formatMoney;
+  formatNumber: typeof Public.formatNumber;
+} = { usageStringsFor, USAGE_LOCALES, USAGE_TAG, formatMoney, formatNumber };
+export const tagMap = (el: HTMLElementTagNameMap['lambforge-agent-usage']): Public.LambforgeAgentUsage => el as never;

@@ -21,7 +21,8 @@ describe('errors', () => {
     assert.equal(errorFromGraphQL([{ message: 'cap-reached: the project limit' }]).code, 'cap-reached');
     assert.equal(errorFromGraphQL([{ message: 'session-expired' }]).code, 'session-expired');
     assert.equal(errorFromGraphQL([{ message: 'You are not authorized' }]).code, 'unauthorized');
-    assert.equal(errorFromGraphQL([{ message: 'agent-key: this key lacks the scope x' }]).code, 'bad-request');
+    assert.equal(errorFromGraphQL([{ message: 'agent-key: this key lacks the scope x' }]).code, 'scope-missing');
+    assert.equal(errorFromGraphQL([{ message: 'agent-key: a revoked key cannot change' }]).code, 'bad-request');
   });
 });
 
