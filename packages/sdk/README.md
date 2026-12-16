@@ -43,6 +43,13 @@ and `JSON.stringify(lf)` show only the url).
 
 Every amount is what you pay, in the bill's `currency`.
 
+Some fields are `null` by design - map them as nullable in your own schema
+(GraphQL `Float`, not `Float!`): a row's `unitPrice` (rows without a single
+rate: "Not itemised", "Adjustment", CPU + RAM sums, rows the plan covers),
+its `quantity` ("Adjustment"), `plan.tierKey` / `plan.name` (no plan),
+`spendLimit` / `usedPercent` (no limit) and an invoice's `periodStart` /
+`periodEnd` / `status`. `amount` is never null.
+
 ```ts
 lf.billing.current();                       // this month: monthToDate, forecast, plan, sections, included
 lf.billing.current({ month: '2026-11' });   // a past month

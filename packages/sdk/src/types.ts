@@ -74,9 +74,12 @@ export interface BillRow {
   product: string;
   /** the lambda / plugin / cluster the row is about */
   name?: string | null;
-  quantity: number;
-  unit: string;
-  unitPrice: number;
+  /** null on a row that is not a quantity ("Adjustment") */
+  quantity: number | null;
+  unit: string | null;
+  /** null when the row has no single rate ("Not itemised", "Adjustment",
+      CPU + RAM sums, rows the plan covers) - show "-", never assume a number */
+  unitPrice: number | null;
   amount: number;
 }
 
@@ -93,8 +96,9 @@ export interface BillAddon {
 }
 
 export interface BillPlan {
-  tierKey: string;
-  name: string;
+  /** null when the project has no plan */
+  tierKey: string | null;
+  name: string | null;
   monthlyFee: number;
   addons: BillAddon[];
 }
@@ -125,7 +129,7 @@ export interface ProjectBill {
   monthToDate: number;
   /** what the whole month will cost at this pace */
   forecast: number;
-  /** the project's monthly spend limit (null / -1 = none) */
+  /** the project's monthly spend limit (null = none) */
   spendLimit?: number | null;
   /** monthToDate as % of spendLimit */
   usedPercent?: number | null;
@@ -159,9 +163,10 @@ export type InvoiceStatus = 'draft' | 'issued' | 'paid' | 'void';
 export interface ProjectInvoice {
   id: string;
   number?: string | null;
-  periodStart: string;
-  periodEnd: string;
-  status: InvoiceStatus | string;
+  /** `YYYY-MM-DD`; null on an invoice without a billing period */
+  periodStart: string | null;
+  periodEnd: string | null;
+  status: InvoiceStatus | string | null;
   total: number;
   currency: string;
   /** the PDF (a link that works for a while - fetch it when you need it) */
