@@ -1,4 +1,4 @@
-## 2026-12-16 - agents: docs: billing webhook events live in @lambforge/sdk
+## 2026-12-16 - agents-package: docs: billing webhook events live in @lambforge/sdk
 
 **Feature:** agents-package · **Type:** docs
 
