@@ -394,6 +394,14 @@ Lambforge POSTs signed events to your https endpoint: `answer.finished`
 (1 min, 5 min, 30 min, 2 h, 6 h); 50 failures in a row turn the webhook
 off.
 
+> **Billing events** (`billing.threshold`, `plan.limit.near`,
+> `billing.invoice.issued`, `billing.invoice.paid`) and the event catalogue
+> are in [`@lambforge/sdk`](../sdk/README.md) (`lf.webhooks`), not here: this
+> package's webhook types cover the agent events only. A server that wants
+> both uses the sdk's `lf.webhooks` for the webhook and its
+> `WebhookEventData` types. In the bill, "no spending limit" is
+> `spendLimit: null`; `-1 = unlimited` is only used for plan / agent limits.
+
 ```ts
 lf.webhooks
   .create({ url: 'https://api.example.com/lambforge', events: ['answer.finished', 'budget.reached'] })
