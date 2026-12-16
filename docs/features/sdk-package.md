@@ -13,7 +13,7 @@ notices).
 | `Lambforge` - composes the modules, `key()`, `projectId()`; `sessions` / `embeddings` alias `agents.*` (`@lambforge/agents` spelling) | `src/lambforge.ts` |
 | `LambforgeClient` - key checks (`lfk_` only, no browser), `#apiKey`, endpoint, `currentKey` once (`shareReplay`, refCount false, errors not cached), `projectId` option check, `call$` / `project$` | `src/client.ts` |
 | HTTP: `POST <url>/graphql`, `Authorization: Bearer <key>`, RxJS (`defer` + `from(fetch)`, abort in `finalize`) | `src/http.ts` |
-| `BillingApi` (`billing:read`): `current`, `daily`, `monthly`, `invoices`, `csv`; argument checks before sending | `src/billing.ts` |
+| `BillingApi` (`billing:read`): `current`, `daily`, `monthly`, `invoices`, `csv`; argument checks before sending. Amounts arrive as exact cents that add up (server-side, 2026-12-16) - consumers never round or re-sum; the bill carries `subtotal`, `total`, `estimate` since 0.1.2 | `src/billing.ts` |
 | `AiApi`: `usage`, `conversations`, `csv`, `budgets.*` = agents' `lf.usage` / `lf.budgets` | `src/ai.ts` |
 | `WebhooksApi`: agents' webhook operations + `events()` (`webhookEventCatalogue`) | `src/webhooks.ts` |
 | `AgentsApi`: `list`, `sessions.create` (no project lookup), `embeddings.create` | `src/agents.ts` |

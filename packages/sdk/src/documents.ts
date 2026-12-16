@@ -22,7 +22,7 @@ const FEEDBACK_TOTALS = 'up down satisfaction';
 // plan 68 billing (V4): API key with billing:read. Optional arguments (month,
 // from, to, limit, after) are nullable on the server and sent only when given;
 // projectId and groupBy are required. months is always sent (default 12).
-const BILL = `currency periodStart periodEnd plan { tierKey name monthlyFee addons { key name amount } } sections { kind amount rows { product name quantity unit unitPrice amount } } included { resource included used unit } markupAmount creditsAmount taxAmount monthToDate forecast spendLimit usedPercent paused`;
+const BILL = `currency periodStart periodEnd plan { tierKey name monthlyFee addons { key name amount } } sections { kind amount rows { product name quantity unit unitPrice amount } } included { resource included used unit } usageAmount markupAmount creditsAmount taxAmount subtotal total estimate monthToDate forecast spendLimit usedPercent paused`;
 const SECTION_AMOUNTS = 'sections { kind amount }';
 const INVOICE = 'id number periodStart periodEnd status total currency pdfUrl issuedAt paidAt';
 

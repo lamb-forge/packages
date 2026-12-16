@@ -113,7 +113,10 @@ export interface BillIncluded {
 
 /**
  * The bill of one month (`projectBill`). Every amount is what you pay
- * (in `currency`), never Lambforge's own cost.
+ * (in `currency`), never Lambforge's own cost - and exact in cents that add
+ * up: rows -> their section, the metered sections (all but `plan` and
+ * `platform`) -> `monthToDate`, all sections -> the charge before credits.
+ * Show the numbers as they are; never round or re-sum them.
  */
 export interface ProjectBill {
   currency: string;
@@ -122,10 +125,18 @@ export interface ProjectBill {
   plan: BillPlan;
   sections: BillSection[];
   included: BillIncluded[];
+  /** the metered usage before the plan's included usage */
+  usageAmount: number;
   markupAmount: number;
   creditsAmount: number;
   taxAmount: number;
-  /** what the month cost so far */
+  /** after the plan, included usage and credits; before tax */
+  subtotal: number;
+  /** what the invoice charges (subtotal + tax) */
+  total: number;
+  /** true while the month is open (the invoice is not issued yet) */
+  estimate: boolean;
+  /** what the metered services cost so far (= the metered sections) */
   monthToDate: number;
   /** what the whole month will cost at this pace */
   forecast: number;

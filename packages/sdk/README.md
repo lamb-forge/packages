@@ -41,7 +41,12 @@ and `JSON.stringify(lf)` show only the url).
 
 ## Billing: what you owe
 
-Every amount is what you pay, in the bill's `currency`.
+Every amount is what you pay, in the bill's `currency`, exact in cents
+that add up the way the invoice does: a section's rows add up to the
+section, the metered sections (all but `plan` and `platform`) to
+`monthToDate`, every section to the charge before credits, a day's
+sections to the day's `total`. Show the numbers as they come - never round
+or re-sum them (`unitPrice` is a rate and keeps its precision).
 
 Some fields are `null` by design - map them as nullable in your own schema
 (GraphQL `Float`, not `Float!`): a row's `unitPrice` (rows without a single
@@ -66,9 +71,10 @@ The bill (`ProjectBill`): `currency`, `periodStart`, `periodEnd`,
 `plan { tierKey, name, monthlyFee, addons[] }`,
 `sections[] { kind, amount, rows[] { product, name, quantity, unit, unitPrice, amount } }`
 (`kind`: plan, shared, cluster, ai, storage, domains, plugins, platform),
-`included[] { resource, included, used, unit }`, `markupAmount`,
-`creditsAmount`, `taxAmount`, `monthToDate`, `forecast`, `spendLimit`,
-`usedPercent`, `paused`.
+`included[] { resource, included, used, unit }`, `usageAmount`,
+`markupAmount`, `creditsAmount`, `taxAmount`, `subtotal`, `total` (what
+the invoice charges), `estimate` (true while the month is open),
+`monthToDate`, `forecast`, `spendLimit`, `usedPercent`, `paused`.
 
 ### Example: an admin "Platform costs" page (GraphQL server, RxJS)
 
