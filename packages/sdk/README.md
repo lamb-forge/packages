@@ -1,0 +1,270 @@
+# @lambforge/sdk
+
+[Lambforge](https://lambforge.com) from your server with **one API key**:
+what your project costs (plan, infrastructure, AI, invoices), AI usage and
+customer budgets, project webhooks, and the server half of embedded agents
+(visitor sessions, embeddings). Every method returns a cold RxJS
+`Observable` - nothing is sent until you subscribe.
+
+```sh
+npm install @lambforge/sdk rxjs
+```
+
+Create the key in the dashboard under **Project -> API keys** and tick the
+scopes you need. It is shown once (`lfk_...`) and never leaves your server.
+
+| Module | Scope on the key |
+|---|---|
+| `lf.billing` | `billing:read` |
+| `lf.ai` | `usage:read` (reads), `budgets:manage` (budget writes) |
+| `lf.webhooks` | `webhooks:manage` |
+| `lf.agents` | `agents:session` (sessions), `embeddings:create`, `agents:manage` (list) |
+
+```ts
+import { Lambforge } from '@lambforge/sdk';
+
+const lf = new Lambforge({ apiKey: process.env.LAMBFORGE_API_KEY! });
+```
+
+The key knows its project: the sdk asks once (`currentKey`) and every call
+after that reuses the answer. `projectId` is optional - when you pass it, it
+is checked against the key (another project fails with `wrong-project`).
+
+```ts
+lf.key().subscribe(({ projectId, role, scopes, agents }) => ...);
+```
+
+Options: `apiKey` (required), `projectId?`, `url?` (default
+`https://api.lambforge.com`), `fetch?` (default the global fetch). The key is
+sent as `Authorization: Bearer <key>` and is never printed (`console.log(lf)`
+and `JSON.stringify(lf)` show only the url).
+
+## Billing: what you owe
+
+Every amount is what you pay, in the bill's `currency`.
+
+```ts
+lf.billing.current();                       // this month: monthToDate, forecast, plan, sections, included
+lf.billing.current({ month: '2026-11' });   // a past month
+lf.billing.daily({ from: '2026-12-01', to: '2026-12-31', fillDays: true }); // per day + section
+lf.billing.monthly({ months: 12 });         // closed months (invoices) + the current one, max 24
+lf.billing.invoices({ limit: 20 });         // { items[{ number, status, total, pdfUrl, ... }], nextCursor }
+lf.billing.csv({ from: '2026-01-01', to: '2026-12-31', groupBy: 'service' }); // day | month | section | service
+```
+
+`from`, `to`, `month`, `limit` and `after` are optional (the server's
+default: the current period); `groupBy` is required for `csv`.
+
+The bill (`ProjectBill`): `currency`, `periodStart`, `periodEnd`,
+`plan { tierKey, name, monthlyFee, addons[] }`,
+`sections[] { kind, amount, rows[] { product, name, quantity, unit, unitPrice, amount } }`
+(`kind`: plan, shared, cluster, ai, storage, domains, plugins, platform),
+`included[] { resource, included, used, unit }`, `markupAmount`,
+`creditsAmount`, `taxAmount`, `monthToDate`, `forecast`, `spendLimit`,
+`usedPercent`, `paused`.
+
+### Example: an admin "Platform costs" page (GraphQL server, RxJS)
+
+```ts
+import { forkJoin, map } from 'rxjs';
+import { Lambforge } from '@lambforge/sdk';
+
+const lf = new Lambforge({ apiKey: process.env.LAMBFORGE_API_KEY! });
+
+// one resolver, admin only: the month so far, the forecast, the last 12 months
+export const platformCosts = () =>
+  forkJoin({
+    bill: lf.billing.current(),
+    months: lf.billing.monthly({ months: 12 }),
+    invoices: lf.billing.invoices({ limit: 12 }),
+  }).pipe(
+    map(({ bill, months, invoices }) => ({
+      currency: bill.currency,
+      period: { start: bill.periodStart, end: bill.periodEnd },
+      plan: `${bill.plan.name} (${bill.plan.monthlyFee} ${bill.currency})`,
+      monthToDate: bill.monthToDate,
+      forecast: bill.forecast,
+      included: bill.included,                       // included vs used per resource
+      perService: bill.sections.flatMap((s) => s.rows.map((r) => ({ kind: s.kind, ...r }))),
+      months,                                        // 12-month chart
+      invoices: invoices.items,                      // number, status, pdfUrl
+    })),
+  );
+
+// a CSV download (CRLF, formula-safe)
+export const costsCsv = (from: string, to: string) =>
+  lf.billing.csv({ from, to, groupBy: 'day' });
+```
+
+## AI: usage and budgets
+
+The same operations and types as `lf.usage` / `lf.budgets` of
+`@lambforge/agents`:
+
+```ts
+lf.ai.usage({ days: 30, fillDays: true });   // tokens, money, conversations per day / agent / model / visitor / tag
+lf.ai.conversations({ limit: 25 });          // cost per conversation, newest first
+lf.ai.csv({ groupBy: 'day' });
+lf.ai.budgets.list();
+lf.ai.budgets.set({ scope: 'subject', subject: 'user-1', monthly: 5 });
+lf.ai.budgets.delete(id);
+lf.ai.budgets.status({ subject: 'user-1' });
+```
+
+## Webhooks: only the events you pick
+
+Lambforge POSTs signed events to your https endpoint - only the events the
+webhook ticked, nothing else is built or sent.
+
+```ts
+lf.webhooks.events();   // the catalogue: [{ event, group, description }]
+lf.webhooks.create({
+  name: 'Platform notices',
+  url: 'https://api.example.com/lambforge-webhook',
+  events: ['billing.threshold', 'plan.limit.near', 'budget.warning', 'budget.reached'],
+}).subscribe(({ secret }) => saveSecret(secret)); // whsec_..., shown only now
+lf.webhooks.list(); lf.webhooks.update(id, { active: false }); lf.webhooks.delete(id);
+lf.webhooks.rotateSecret(id); lf.webhooks.test(id);
+lf.webhooks.deliveries({ webhookId: id }); lf.webhooks.redeliver(deliveryId);
+```
+
+Events: agents (`answer.finished`, `answer.failed`, `conversation.started`,
+`budget.warning`, `budget.reached`, `spend.warning`) and billing
+(`billing.threshold` at 50 / 80 / 100 % of the monthly spend limit, once per
+month each; `plan.limit.near` when an included resource reaches 80 %;
+`billing.invoice.issued`, `billing.invoice.paid`).
+
+### Example: platform-admin notifications from webhooks (Node)
+
+```ts
+import express from 'express';
+import { verifyWebhook } from '@lambforge/sdk/node';
+
+const app = express();
+
+// the RAW body - verifyWebhook signs over the exact bytes
+app.post('/lambforge-webhook', express.raw({ type: 'application/json' }), (req, res) => {
+  let event;
+  try {
+    event = verifyWebhook({ body: req.body, headers: req.headers, secret: process.env.LAMBFORGE_WEBHOOK_SECRET! });
+  } catch (e) {
+    return res.status(400).send((e as Error).message); // code webhook-invalid
+  }
+  if (alreadySeen(event.id)) return res.sendStatus(200); // retries carry the same id
+  switch (event.type) {
+    case 'billing.threshold':
+      notifyPlatformAdmins(`Lambforge spend at ${event.data.percent} %: ${event.data.monthToDate} of ${event.data.spendLimit} ${event.data.currency}`);
+      break;
+    case 'plan.limit.near':
+      notifyPlatformAdmins(`${event.data.resource}: ${event.data.used} of ${event.data.included} included`);
+      break;
+    case 'budget.warning':
+    case 'budget.reached':
+      notifyPlatformAdmins(`Budget ${event.data.scope} ${event.data.target}: ${event.data.percent} %`);
+      break;
+    case 'answer.finished':
+      finishLongRun(event.data.conversationId); // instead of polling a long answer
+      break;
+  }
+  res.sendStatus(200);
+});
+```
+
+`verifyWebhook` is the one of `@lambforge/agents/node` (same signing),
+typed here with the billing events too. `signWebhook` builds the headers for
+your own tests.
+
+## Agents: sessions and embeddings
+
+Arguments, results and wire operations are those of `@lambforge/agents`:
+
+```ts
+// GET /agent-token for a signed-in user - hand `token` to the browser's AgentClient
+lf.agents.sessions.create({ subject: user.id, agents: ['Legal'], ttlSeconds: 600 });
+lf.agents.embeddings.create(['text one', 'text two'], { kind: 'document' });
+lf.agents.list();
+```
+
+`lf.sessions` and `lf.embeddings` are the same objects as
+`lf.agents.sessions` / `lf.agents.embeddings` - the spelling of
+`@lambforge/agents`' `Lambforge`.
+
+### Moving from `@lambforge/agents` on the server
+
+```diff
+- import { Lambforge } from '@lambforge/agents';
+- const lf = new Lambforge({ apiKey: process.env.LAMBFORGE_AGENT_KEY, projectId, url, fetch });
++ import { Lambforge } from '@lambforge/sdk';
++ const lf = new Lambforge({ apiKey: process.env.LAMBFORGE_API_KEY, url, fetch });
+```
+
+`lf.sessions.create(...)` (e.g. as `AgentClient`'s `getToken`) and
+`lf.embeddings.create(texts, options)` stay as they are. The browser side
+(`AgentClient`, `@lambforge/agent-chat`) does not change. If your tests fake
+the Lambforge API, also answer `currentKey` (`{ keyId, projectId, role,
+scopes, agents, secret }`) - the sdk asks it once before the first call that
+needs the project (`sessions.create` does not).
+
+## Just one module
+
+Each module is its own subpath; it loads only what it needs:
+
+```ts
+import { BillingApi, LambforgeClient } from '@lambforge/sdk/billing';
+
+const billing = new BillingApi(new LambforgeClient({ apiKey: process.env.LAMBFORGE_API_KEY! }));
+billing.current().subscribe(...);
+```
+
+Subpaths: `@lambforge/sdk/billing`, `/ai`, `/webhooks`, `/agents`, `/node`,
+`/testing` - each exports its API class, `LambforgeClient` and its types.
+
+## Testing your code (`@lambforge/sdk/testing`)
+
+A real `Lambforge` (key `lfk_mock`) wired to an in-memory fetch:
+
+```ts
+import { createMockLambforge } from '@lambforge/sdk/testing';
+
+const lf = createMockLambforge({
+  bill: { currency: 'EUR', monthToDate: 42, forecast: 90 },
+  daily: [{ date: '2026-12-01', total: 3, sections: [{ kind: 'shared', amount: 3 }] }],
+  invoices: [/* ... */],
+});
+lf.billing.current().subscribe((bill) => ...);
+lf.mock.calls;     // every operation it received
+lf.mock.webhooks;  // live state (budgets, deliveries, sessions, embeddings too)
+```
+
+Options: `projectId`, `key`, `projectIdOption`, `bill`, `daily`, `monthly`,
+`invoices`, `events`, `agents`, `usage`, `conversations`, `budgets`,
+`webhooks`, `deliveries`, `answer(field, variables)` (answer anything
+yourself; throw `mockRefusal('key: this key lacks the scope billing:read')`
+for an error). AI, webhooks, agents and sessions are answered by
+`@lambforge/agents/testing`'s mock - the same behaviour in both packages.
+
+## Errors
+
+Every failure is a `LambforgeError` (the same class as `@lambforge/agents`)
+with a stable `code` and a `hint` - one sentence what to do:
+
+```ts
+lf.billing.current().subscribe({
+  error: (e: LambforgeError) => console.error(e.code, e.message, e.hint),
+});
+```
+
+| Code | When |
+|---|---|
+| `scope-missing` | the key lacks the scope (hint: Project -> API keys, `gcli token:create --scope`) |
+| `wrong-project` | the `projectId` option or argument is not the key's project |
+| `wrong-key-kind` | a publishable `lfp_` key, or a secret key in a browser |
+| `unauthorized` | the key was refused (revoked, expired, mistyped) |
+| `unknown-agent`, `pass-agent-id` | the key's agents limit |
+| `budget-reached`, `embeddings-off`, `embeddings-cap-reached`, ... | as in `@lambforge/agents` |
+| `webhook-invalid` | `verifyWebhook` refused the request |
+| `bad-request` | arguments refused (also checked before sending: dates `YYYY-MM-DD`, month `YYYY-MM`, months 1-24, groupBy) |
+| `network` | Lambforge could not be reached |
+
+`SDK_ERROR_HINTS` and `hintFor(code)` give the hints; a hint sent by the
+server wins.

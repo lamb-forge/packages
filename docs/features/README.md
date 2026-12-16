@@ -8,3 +8,4 @@ Living docs, one per feature (what is true now). History:
 - [runtime-package](runtime-package.md) - `@lambforge/runtime`: health checks + trackWork
 - [agents-package](agents-package.md) - `@lambforge/agents`: embedded agents SDK (server keys/sessions, visitor chat, assertion check)
 - [agent-chat-package](agent-chat-package.md) - `@lambforge/agent-chat`: `<lambforge-agent-chat>` web component + script-tag build
+- [sdk-package](sdk-package.md) - `@lambforge/sdk`: server SDK with one API key (billing, AI usage/budgets, project webhooks, agent sessions/embeddings)

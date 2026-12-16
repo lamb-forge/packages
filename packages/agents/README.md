@@ -9,6 +9,13 @@ events. Every method returns an RxJS `Observable`.
 npm install @lambforge/agents rxjs
 ```
 
+> **Server-side platform calls: [`@lambforge/sdk`](../sdk).** One project API
+> key (Project -> API keys) for billing, AI usage and budgets, webhooks,
+> sessions and embeddings - `lf.sessions.create` and `lf.embeddings.create`
+> keep the same arguments and results, so a server moves by changing the
+> import (and drops `projectId`: the key knows its project). The server
+> methods below keep working during the transition.
+
 ## On your server: sessions (and agents)
 
 Create a **secret** agent key (`lfk_...`) in the dashboard with the scopes you

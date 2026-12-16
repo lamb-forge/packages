@@ -23,6 +23,13 @@ version for all packages). Node >= 20, TypeScript, RxJS.
   (`scripts/esbuild-common.mjs`: lit subpaths + one rxjs) - plain
   `tsc`/`node` cannot load `@rxdi/lit-html`.
 
+- `packages/sdk` - `@lambforge/sdk` (plan 68 of graphql-server): server
+  SDK with one project API key (`lfk_`, `Authorization: Bearer`): `billing`,
+  `ai`, `webhooks`, `agents` as subpaths. Its AI / webhook / agent documents
+  are copies of `packages/agents/src/documents.ts` (a test fails on drift);
+  `/node` and `/testing` reuse agents' code, never fork it. tsconfig uses
+  `node16` resolution (agents' subpath exports).
+
 Rules:
 - RxJS for async flows; Promises only at a boundary.
 - Every change ships with a changelog fragment

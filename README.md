@@ -6,6 +6,9 @@ fixed mode), like `@rxdi/*` and `@gapi/*`.
 | Package | What |
 |---|---|
 | [`@lambforge/runtime`](packages/runtime) | health checks and `trackWork` for any JavaScript lambda |
+| [`@lambforge/agents`](packages/agents) | embedded agents: visitor chat (browser and Node) |
+| [`@lambforge/agent-chat`](packages/agent-chat) | `<lambforge-agent-chat>` web component |
+| [`@lambforge/sdk`](packages/sdk) | your server with one API key: billing, AI usage and budgets, webhooks, agent sessions |
 
 ## Work on it
 

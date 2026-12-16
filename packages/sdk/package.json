@@ -1,0 +1,93 @@
+{
+  "name": "@lambforge/sdk",
+  "version": "0.1.0",
+  "description": "Lambforge from your server with one API key: your bill (plan, infrastructure, AI, invoices), AI usage and budgets, project webhooks, agent sessions and embeddings - RxJS Observables",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "billing": [
+        "dist/billing.d.ts"
+      ],
+      "ai": [
+        "dist/ai.d.ts"
+      ],
+      "webhooks": [
+        "dist/webhooks.d.ts"
+      ],
+      "agents": [
+        "dist/agents.d.ts"
+      ],
+      "node": [
+        "dist/node.d.ts"
+      ],
+      "testing": [
+        "dist/testing.d.ts"
+      ]
+    }
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./billing": {
+      "types": "./dist/billing.d.ts",
+      "default": "./dist/billing.js"
+    },
+    "./ai": {
+      "types": "./dist/ai.d.ts",
+      "default": "./dist/ai.js"
+    },
+    "./webhooks": {
+      "types": "./dist/webhooks.d.ts",
+      "default": "./dist/webhooks.js"
+    },
+    "./agents": {
+      "types": "./dist/agents.d.ts",
+      "default": "./dist/agents.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lamb-forge/packages.git",
+    "directory": "packages/sdk"
+  },
+  "homepage": "https://lambforge.com/docs",
+  "keywords": [
+    "lambforge",
+    "sdk",
+    "billing",
+    "webhooks",
+    "ai-agent",
+    "rxjs"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@lambforge/agents": "^0.0.12",
+    "rxjs": "^7.8.2"
+  }
+}

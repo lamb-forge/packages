@@ -1,0 +1,288 @@
+/**
+ * Types of @lambforge/sdk. The AI, webhook and agent shapes ARE the ones of
+ * `@lambforge/agents` (re-exported), so code moves between the packages by
+ * changing the import.
+ */
+import type {
+  AgentWebhook,
+  AgentWebhookDelivery,
+  AgentWebhookInput,
+  CreatedAgentWebhook,
+  WebhookEventData as AgentWebhookEventData,
+  WebhookEventType as AgentWebhookEventType,
+} from '@lambforge/agents';
+
+export type {
+  AgentBudget,
+  AgentBudgetInput,
+  AgentBudgetStatus,
+  AgentBudgetWindow,
+  AgentSessionOptions,
+  AgentUsageReport,
+  AgentWebhook,
+  AgentWebhookDelivery,
+  AgentWebhookInput,
+  BudgetEventData,
+  ConversationUsage,
+  ConversationUsageOptions,
+  CreatedAgentWebhook,
+  CreateSessionInput,
+  EmbeddingOptions,
+  EmbeddingsResult,
+  EmbedAgent,
+  Page,
+  ProjectAgent,
+  SessionToken,
+  UsageCsvGroupBy,
+  UsageCsvOptions,
+  UsageOptions,
+  UsageTotals,
+  WebhookDeliveryOptions,
+  WebhookTokenUsage,
+} from '@lambforge/agents';
+
+// ------------------------------------------------------------------ key
+
+/** What the API key is (`currentKey`, contract v1). */
+export interface KeyInfo {
+  keyId: string;
+  /** the key's project - every call goes to it */
+  projectId: string;
+  /** `INTEGRATION` = a project API key; `AGENT_KEY` = an older secret agent key */
+  role: 'AGENT_KEY' | 'INTEGRATION';
+  scopes: string[];
+  /** limited to these agents (empty = every agent of the project) */
+  agents: string[];
+  /** a server-side key (always true for API keys) */
+  secret: boolean;
+}
+
+// -------------------------------------------------------------- billing
+
+/** The parts of a bill (what each `kind` holds). */
+export type BillSectionKind =
+  | 'plan'
+  | 'shared'
+  | 'cluster'
+  | 'ai'
+  | 'storage'
+  | 'domains'
+  | 'plugins'
+  | 'platform';
+
+export interface BillRow {
+  product: string;
+  /** the lambda / plugin / cluster the row is about */
+  name?: string | null;
+  quantity: number;
+  unit: string;
+  unitPrice: number;
+  amount: number;
+}
+
+export interface BillSection {
+  kind: BillSectionKind | string;
+  amount: number;
+  rows: BillRow[];
+}
+
+export interface BillAddon {
+  key: string;
+  name: string;
+  amount: number;
+}
+
+export interface BillPlan {
+  tierKey: string;
+  name: string;
+  monthlyFee: number;
+  addons: BillAddon[];
+}
+
+/** What the plan includes and how much of it is used. */
+export interface BillIncluded {
+  resource: 'cpu' | 'memory' | 'storage' | 'invocations' | 'aiTokens' | string;
+  included: number;
+  used: number;
+  unit: string;
+}
+
+/**
+ * The bill of one month (`projectBill`). Every amount is what you pay
+ * (in `currency`), never Lambforge's own cost.
+ */
+export interface ProjectBill {
+  currency: string;
+  periodStart: string;
+  periodEnd: string;
+  plan: BillPlan;
+  sections: BillSection[];
+  included: BillIncluded[];
+  markupAmount: number;
+  creditsAmount: number;
+  taxAmount: number;
+  /** what the month cost so far */
+  monthToDate: number;
+  /** what the whole month will cost at this pace */
+  forecast: number;
+  /** the project's monthly spend limit (null / -1 = none) */
+  spendLimit?: number | null;
+  /** monthToDate as % of spendLimit */
+  usedPercent?: number | null;
+  /** the project is paused because the spend limit was reached */
+  paused: boolean;
+}
+
+export interface CostSectionAmount {
+  kind: BillSectionKind | string;
+  amount: number;
+}
+
+export interface DailyCost {
+  /** `YYYY-MM-DD` (UTC) */
+  date: string;
+  total: number;
+  sections: CostSectionAmount[];
+}
+
+export interface MonthlyCost {
+  /** `YYYY-MM` */
+  month: string;
+  total: number;
+  sections: CostSectionAmount[];
+  /** the month's invoice (null for the current month) */
+  invoiceStatus?: InvoiceStatus | string | null;
+}
+
+export type InvoiceStatus = 'draft' | 'issued' | 'paid' | 'void';
+
+export interface ProjectInvoice {
+  id: string;
+  number?: string | null;
+  periodStart: string;
+  periodEnd: string;
+  status: InvoiceStatus | string;
+  total: number;
+  currency: string;
+  /** the PDF (a link that works for a while - fetch it when you need it) */
+  pdfUrl?: string | null;
+  issuedAt?: string | null;
+  paidAt?: string | null;
+}
+
+export interface InvoicePage {
+  items: ProjectInvoice[];
+  /** pass as `after` for the next page; null = no more */
+  nextCursor?: string | null;
+}
+
+export interface BillCurrentOptions {
+  /** `YYYY-MM`; default the current month */
+  month?: string;
+}
+
+export interface CostDailyOptions {
+  /** `YYYY-MM-DD` (UTC), first day (default: the server's - the current period) */
+  from?: string;
+  /** `YYYY-MM-DD` (UTC), last day - at most 400 days after `from` (default today) */
+  to?: string;
+  /** every day in the window, the ones without cost as zeros */
+  fillDays?: boolean;
+}
+
+export interface CostMonthlyOptions {
+  /** how many months back, the current one included (default 12, max 24) */
+  months?: number;
+}
+
+export interface InvoiceOptions {
+  /** default: the server's */
+  limit?: number;
+  /** `nextCursor` of the previous page */
+  after?: string;
+}
+
+export type BillCsvGroupBy = 'day' | 'month' | 'section' | 'service';
+
+export interface BillCsvOptions {
+  /** `YYYY-MM-DD` (UTC) (default: the server's - the current period) */
+  from?: string;
+  /** `YYYY-MM-DD` (UTC) (default today) */
+  to?: string;
+  groupBy: BillCsvGroupBy;
+}
+
+// ------------------------------------------------------------- webhooks
+
+/** Billing events (plan 68 V5) on top of the agent events. */
+export type BillingWebhookEventType =
+  | 'billing.threshold'
+  | 'plan.limit.near'
+  | 'billing.invoice.issued'
+  | 'billing.invoice.paid';
+
+/** Every event a project webhook can pick (+ `webhook.test`). */
+export type WebhookEventType = AgentWebhookEventType | BillingWebhookEventType;
+
+/** A webhook's settings - `events` may name agent and billing events. */
+export interface WebhookInput extends Omit<AgentWebhookInput, 'events'> {
+  /** only these events are built and sent (nothing else) */
+  events?: WebhookEventType[];
+}
+
+export type Webhook = AgentWebhook;
+export type WebhookDelivery = AgentWebhookDelivery;
+export type CreatedWebhook = CreatedAgentWebhook;
+
+/** One row of `webhookEventCatalogue`. */
+export interface WebhookEventInfo {
+  event: WebhookEventType | string;
+  /** `Agents`, `Billing`, ... - the dashboard's checkbox groups */
+  group: string;
+  description: string;
+}
+
+export interface InvoiceEventData {
+  invoiceId?: string;
+  number?: string | null;
+  periodStart?: string;
+  periodEnd?: string;
+  total?: number;
+  currency?: string;
+  pdfUrl?: string | null;
+  [key: string]: unknown;
+}
+
+/** The data of each webhook event type (agent + billing). */
+export interface WebhookEventData extends AgentWebhookEventData {
+  /** 50 / 80 / 100 % of the monthly spend limit, once per month each */
+  'billing.threshold': {
+    percent: 50 | 80 | 100;
+    monthToDate: number;
+    spendLimit: number;
+    currency: string;
+    /** `YYYY-MM` */
+    period: string;
+  };
+  /** an included resource of the plan reached 80 % */
+  'plan.limit.near': {
+    resource: BillIncluded['resource'];
+    used: number;
+    included: number;
+    percent: number;
+  };
+  'billing.invoice.issued': InvoiceEventData;
+  'billing.invoice.paid': InvoiceEventData;
+}
+
+/** The POST body Lambforge sends to a webhook (what verifyWebhook returns). */
+export type WebhookEvent = {
+  [K in WebhookEventType]: {
+    /** `evt_<24 hex>` - the same on every retry: dedupe by it */
+    id: string;
+    type: K;
+    createdAt: string;
+    projectId: string;
+    data: WebhookEventData[K];
+  };
+}[WebhookEventType];

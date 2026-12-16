@@ -1,0 +1,69 @@
+/**
+ * The GraphQL operations this package sends. The AI, webhook and agent
+ * operations are COPIES of `@lambforge/agents`' documents (same wire
+ * operations, field selections and variable types) - test/documents.test.ts
+ * fails when the two drift apart.
+ */
+
+const AGENT = `id name type description instructions tools isActive modelName fallbackModelName mcpLambdaId mcpLambdaName instructionVersion experiment { active versionB split startedAt } createdAt updatedAt
+  embed { published identity allowedOrigins welcome suggestions showToolDetails maxMessagesPerConversation maxMessageLength allowAttachments allowFeedback maxToolCalls runTimeoutSeconds retentionDays liveAnswer sessionModels variables { name description default } publishedAt }`;
+const EMBED_AGENT =
+  'id name description welcome suggestions allowAttachments allowFeedback';
+const SESSION = `token expiresAt agents { ${EMBED_AGENT} }`;
+const USAGE_TOTALS =
+  'totalTokens promptTokens completionTokens cachedTokens costAmount listCostAmount conversations requests';
+const CONVERSATION_USAGE = `id agentId subject tags title kind instructionVersion messageCount models createdAt lastMessageAt usage { ${USAGE_TOTALS} }`;
+const BUDGET = 'id scope subject tagKey tagValue daily monthly updatedAt';
+const DELIVERY =
+  'id webhookId eventId event status attempts lastStatus lastError durationMs createdAt deliveredAt nextAttemptAt payload';
+const WEBHOOK = `id name url events agentIds includeText active secretPrefix failureCount disabledReason lastDelivery { ${DELIVERY} } createdAt updatedAt`;
+const FEEDBACK_TOTALS = 'up down satisfaction';
+
+// plan 68 billing (V4): API key with billing:read. Optional arguments (month,
+// from, to, limit, after) are nullable on the server and sent only when given;
+// projectId and groupBy are required. months is always sent (default 12).
+const BILL = `currency periodStart periodEnd plan { tierKey name monthlyFee addons { key name amount } } sections { kind amount rows { product name quantity unit unitPrice amount } } included { resource included used unit } markupAmount creditsAmount taxAmount monthToDate forecast spendLimit usedPercent paused`;
+const SECTION_AMOUNTS = 'sections { kind amount }';
+const INVOICE = 'id number periodStart periodEnd status total currency pdfUrl issuedAt paidAt';
+
+/** What the key is (contract v1): resolved once per Lambforge instance. */
+export const KEY_DOCS = {
+  currentKey: `query { currentKey { keyId projectId role scopes agents secret } }`,
+};
+
+export const BILLING_DOCS = {
+  bill: `query ($projectId: String!, $month: String) { projectBill(projectId: $projectId, month: $month) { ${BILL} } }`,
+  daily: `query ($projectId: String!, $from: String, $to: String, $fillDays: Boolean) { projectCostDaily(projectId: $projectId, from: $from, to: $to, fillDays: $fillDays) { date total ${SECTION_AMOUNTS} } }`,
+  monthly: `query ($projectId: String!, $months: Int!) { projectCostMonthly(projectId: $projectId, months: $months) { month total ${SECTION_AMOUNTS} invoiceStatus } }`,
+  csv: `query ($projectId: String!, $from: String, $to: String, $groupBy: String!) { projectBillCsv(projectId: $projectId, from: $from, to: $to, groupBy: $groupBy) }`,
+  invoices: `query ($projectId: String!, $limit: Int, $after: String) { projectInvoices(projectId: $projectId, limit: $limit, after: $after) { items { ${INVOICE} } nextCursor } }`,
+};
+
+export const AI_DOCS = {
+  usage: `query ($projectId: String!, $agentId: String, $subject: String, $days: Int, $from: String, $to: String, $tag: String, $groupByTag: String, $fillDays: Boolean) { projectAgentUsage(projectId: $projectId, agentId: $agentId, subject: $subject, days: $days, from: $from, to: $to, tag: $tag, groupByTag: $groupByTag, fillDays: $fillDays) { from to currency totals { ${USAGE_TOTALS} } days { date ${USAGE_TOTALS} } agents { agentId name modelName ${USAGE_TOTALS} } models { modelName ${USAGE_TOTALS} } subjects { subject ${USAGE_TOTALS} } tags { key value ${USAGE_TOTALS} } month { spent reserved cap } today { spent reserved cap } subjectDailyCap includedTokensPerMonth monthTokens feedback { ${FEEDBACK_TOTALS} } feedbackByAgent { agentId name ${FEEDBACK_TOTALS} } } }`,
+  usageCsv: `query ($projectId: String!, $agentId: String, $subject: String, $tag: String, $days: Int, $from: String, $to: String, $groupBy: String!) { projectAgentUsageCsv(projectId: $projectId, agentId: $agentId, subject: $subject, tag: $tag, days: $days, from: $from, to: $to, groupBy: $groupBy) }`,
+  conversationUsage: `query ($projectId: String!, $agentId: String, $subject: String, $tag: String, $from: String, $to: String, $limit: Int, $after: String) { projectAgentConversationUsage(projectId: $projectId, agentId: $agentId, subject: $subject, tag: $tag, from: $from, to: $to, limit: $limit, after: $after) { items { ${CONVERSATION_USAGE} } nextCursor } }`,
+  budgets: `query ($projectId: String!) { agentBudgets(projectId: $projectId) { ${BUDGET} } }`,
+  setBudget: `mutation ($projectId: String!, $budget: AgentBudgetInput!) { setAgentBudget(projectId: $projectId, budget: $budget) { ${BUDGET} } }`,
+  deleteBudget: `mutation ($projectId: String!, $id: String!) { deleteAgentBudget(projectId: $projectId, id: $id) }`,
+  budgetStatus: `query ($projectId: String!, $subject: String, $tags: JSON) { agentBudgetStatus(projectId: $projectId, subject: $subject, tags: $tags) { currency windows { scope target period spent reserved cap remaining } } }`,
+};
+
+export const WEBHOOK_DOCS = {
+  webhooks: `query ($projectId: String!) { agentWebhooks(projectId: $projectId) { ${WEBHOOK} } }`,
+  createWebhook: `mutation ($projectId: String!, $webhook: AgentWebhookInput!) { createAgentWebhook(projectId: $projectId, webhook: $webhook) { secret webhook { ${WEBHOOK} } } }`,
+  updateWebhook: `mutation ($projectId: String!, $id: String!, $webhook: AgentWebhookInput!) { updateAgentWebhook(projectId: $projectId, id: $id, webhook: $webhook) { ${WEBHOOK} } }`,
+  rotateWebhook: `mutation ($projectId: String!, $id: String!) { rotateAgentWebhookSecret(projectId: $projectId, id: $id) { secret webhook { ${WEBHOOK} } } }`,
+  deleteWebhook: `mutation ($projectId: String!, $id: String!) { deleteAgentWebhook(projectId: $projectId, id: $id) }`,
+  testWebhook: `mutation ($projectId: String!, $id: String!) { testAgentWebhook(projectId: $projectId, id: $id) { ${DELIVERY} } }`,
+  webhookDeliveries: `query ($projectId: String!, $webhookId: String, $limit: Int, $after: String) { agentWebhookDeliveries(projectId: $projectId, webhookId: $webhookId, limit: $limit, after: $after) { items { ${DELIVERY} } nextCursor } }`,
+  redeliverWebhook: `mutation ($projectId: String!, $deliveryId: String!) { redeliverAgentWebhook(projectId: $projectId, deliveryId: $deliveryId) { ${DELIVERY} } }`,
+};
+
+export const WEBHOOK_CATALOGUE_DOC = `query { webhookEventCatalogue { event group description } }`;
+
+export const AGENT_DOCS = {
+  listAgents: `query ($projectId: String!) { listProjectAgents(projectId: $projectId) { ${AGENT} } }`,
+  createSession: `mutation ($subject: String!, $agents: [String], $claims: JSON, $ttlSeconds: Int, $origin: String, $tags: JSON, $options: AgentSessionOptionsInput) { createAgentSession(subject: $subject, agents: $agents, claims: $claims, ttlSeconds: $ttlSeconds, origin: $origin, tags: $tags, options: $options) { ${SESSION} } }`,
+  createEmbeddings: `mutation ($projectId: String!, $input: [String!]!, $kind: String, $model: String, $dimensions: Int, $instruction: String) { createEmbeddings(projectId: $projectId, input: $input, kind: $kind, model: $model, dimensions: $dimensions, instruction: $instruction) { model dimensions vectors tokens } }`,
+};
