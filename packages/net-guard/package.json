@@ -1,0 +1,47 @@
+{
+  "name": "@lambforge/net-guard",
+  "version": "0.0.1",
+  "description": "SSRF guard for Node: refuse private, loopback, link-local and cloud-metadata targets in every spelling (IPv4 / IPv6 / mapped / NAT64 / 6to4), DNS-rebinding-safe lookup, http agents, a capped request and a fetch - no dependencies",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "SECURITY.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lamb-forge/packages.git",
+    "directory": "packages/net-guard"
+  },
+  "homepage": "https://github.com/lamb-forge/packages/tree/main/packages/net-guard#readme",
+  "bugs": {
+    "url": "https://github.com/lamb-forge/packages/issues"
+  },
+  "keywords": [
+    "ssrf",
+    "security",
+    "private-ip",
+    "ip-address",
+    "ipv6",
+    "dns-rebinding",
+    "cloud-metadata",
+    "http-agent",
+    "axios",
+    "fetch",
+    "lambforge"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "test": "tsx --test test/*.test.ts"
+  }
+}

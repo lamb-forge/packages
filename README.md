@@ -9,6 +9,7 @@ fixed mode), like `@rxdi/*` and `@gapi/*`.
 | [`@lambforge/agents`](packages/agents) | embedded agents: visitor chat (browser and Node) |
 | [`@lambforge/agent-chat`](packages/agent-chat) | `<lambforge-agent-chat>` web component |
 | [`@lambforge/sdk`](packages/sdk) | your server with one API key: billing, AI usage and budgets, webhooks, agent sessions |
+| [`@lambforge/net-guard`](packages/net-guard) | SSRF guard: only public addresses for URLs a user typed (no dependencies) |
 
 ## Work on it
 

@@ -11,6 +11,13 @@ version for all packages). Node >= 20, TypeScript, RxJS.
   contract (`HealthRegistryLike`, `WorkCounterLike`) only backwards
   compatibly: a lambda's copy may be older or newer than the runtime's.
 
+- `packages/net-guard` - `@lambforge/net-guard`: the SSRF / private-address
+  guard every Lambforge service uses for URLs somebody typed (public, MIT).
+  NO dependencies (Node builtins only, no rxjs - callers wrap Promises with
+  `defer`). Generic defences only: no Lambforge detection rules or
+  thresholds. A weakening change is a security bug; new bypass spellings
+  get a test first.
+
 Rules:
 - RxJS for async flows; Promises only at a boundary.
 - Every change ships with a changelog fragment
