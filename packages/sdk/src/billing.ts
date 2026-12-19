@@ -27,6 +27,7 @@ export type {
   BillCsvGroupBy,
   BillCsvOptions,
   BillCurrentOptions,
+  BillDiscount,
   BillIncluded,
   BillPlan,
   BillRow,

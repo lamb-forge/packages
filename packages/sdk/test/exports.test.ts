@@ -29,6 +29,16 @@ describe('package exports', () => {
     }
   });
 
+  it('@lambforge/sdk/billing re-exports every billing type', () => {
+    const types = readFileSync(join(root, 'src', 'types.ts'), 'utf8');
+    const billing = readFileSync(join(root, 'src', 'billing.ts'), 'utf8');
+    const list = billing.slice(billing.indexOf('export type {'));
+    const exported = new Set(list.slice(0, list.indexOf('}')).match(/\w+/g));
+    const billingTypes = [...types.matchAll(/^export (?:interface|type) ((?:Bill|Cost|Invoice|Project(?:Bill|Invoice)|DailyCost|MonthlyCost)\w*)/gm)].map((m) => m[1]).filter((n) => !/Webhook|Event/.test(n)); // webhook types: ./webhooks
+    assert.ok(billingTypes.includes('BillDiscount'));
+    assert.deepEqual(billingTypes.filter((n) => !exported.has(n)), []);
+  });
+
   it('the built subpaths load by package name and export what they promise', { skip: !built && 'run npm run build first' }, () => {
     for (const [sub, names] of Object.entries(EXPECTED)) {
       const id = sub === '.' ? '@lambforge/sdk' : `@lambforge/sdk/${sub.slice(2)}`;
