@@ -254,8 +254,88 @@ export type BillingWebhookEventType =
   | 'billing.invoice.issued'
   | 'billing.invoice.paid';
 
+/** Plan 82: events of the whole platform (deployments, runtime, clusters,
+    databases, domains, limits, security, advice) - query
+    `webhookEventCatalogue` for the descriptions. */
+export type PlatformWebhookEventType =
+  | 'lambda.build.succeeded'
+  | 'lambda.build.failed'
+  | 'lambda.deploy.ready'
+  | 'lambda.deploy.failed'
+  | 'lambda.deploy.rolledback'
+  | 'lambda.restarting'
+  | 'log.alert'
+  | 'runtime.alert'
+  | 'cluster.ready'
+  | 'cluster.down'
+  | 'cluster.node.down'
+  | 'cluster.node.recovered'
+  | 'cluster.operation.finished'
+  | 'cluster.operation.failed'
+  | 'cluster.alert'
+  | 'plugin.backup.failed'
+  | 'plugin.restore.succeeded'
+  | 'volume.filling'
+  | 'volume.grown'
+  | 'volume.grow_refused'
+  | 'database.sync.failed'
+  | 'domain.verified'
+  | 'domain.active'
+  | 'domain.moved'
+  | 'domain.claim.expired'
+  | 'domain.update'
+  | 'quota.denied'
+  | 'storage.near'
+  | 'quota.alert'
+  | 'billing.spend_limit.reached'
+  | 'plan.changed'
+  | 'promotion.redeemed'
+  | 'security.incident'
+  | 'security.edge'
+  | 'security.alert'
+  | 'advice.critical';
+
 /** Every event a project webhook can pick (+ `webhook.test`). */
-export type WebhookEventType = AgentWebhookEventType | BillingWebhookEventType;
+export type WebhookEventType =
+  | AgentWebhookEventType
+  | BillingWebhookEventType
+  | PlatformWebhookEventType;
+
+/** Plan 82: a deployment event of a lambda. */
+export interface LambdaDeployEventData {
+  lambda: string;
+  lambdaId: string | null;
+  /** the package suffix of the new version */
+  version: string | null;
+  /** lambda.deploy.rolledback: the version running again */
+  rolledBackTo?: string | null;
+  /** lambda.deploy.rolledback: why the new version did not start */
+  reason?: string | null;
+  occurredAt: string | null;
+  /** the lambda in the dashboard */
+  link: string;
+}
+
+/** Plan 82: a platform notice (runtime, clusters, databases, domains,
+    limits, security, advice). Security events carry no description. */
+export interface PlatformNoticeEventData {
+  title: string;
+  description?: string;
+  severity: 'info' | 'success' | 'warning' | 'critical';
+  resource: { kind: string | null; name: string | null } | null;
+  /** where to look in the dashboard */
+  link: string | null;
+  /** the platform's own name of the notice */
+  source: string;
+  [key: string]: unknown;
+}
+
+type DeployEvents =
+  | 'lambda.build.succeeded'
+  | 'lambda.build.failed'
+  | 'lambda.deploy.ready'
+  | 'lambda.deploy.failed'
+  | 'lambda.deploy.rolledback';
 
 /** A webhook's settings - `events` may name agent and billing events. */
 export interface WebhookInput extends Omit<AgentWebhookInput, 'events'> {
@@ -272,6 +352,9 @@ export interface WebhookEventInfo {
   event: WebhookEventType | string;
   /** `Agents`, `Billing`, ... - the dashboard's checkbox groups */
   group: string;
+  /** plan 82: the group's id (`agents`, `deployments`, ...) - what a plan
+      opens (entitlement `webhookEventGroups`) */
+  groupId?: string;
   description: string;
 }
 
@@ -308,6 +391,13 @@ export interface WebhookEventData extends AgentWebhookEventData {
   'billing.invoice.paid': InvoiceEventData;
 }
 
+/** The data of every event type, the platform's included (plan 82). */
+export type AllWebhookEventData = WebhookEventData & {
+  [K in DeployEvents]: LambdaDeployEventData;
+} & {
+  [K in Exclude<PlatformWebhookEventType, DeployEvents>]: PlatformNoticeEventData;
+};
+
 /** The POST body Lambforge sends to a webhook (what verifyWebhook returns). */
 export type WebhookEvent = {
   [K in WebhookEventType]: {
@@ -316,6 +406,6 @@ export type WebhookEvent = {
     type: K;
     createdAt: string;
     projectId: string;
-    data: WebhookEventData[K];
+    data: AllWebhookEventData[K];
   };
 }[WebhookEventType];

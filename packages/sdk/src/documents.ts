@@ -60,7 +60,7 @@ export const WEBHOOK_DOCS = {
   redeliverWebhook: `mutation ($projectId: String!, $deliveryId: String!) { redeliverAgentWebhook(projectId: $projectId, deliveryId: $deliveryId) { ${DELIVERY} } }`,
 };
 
-export const WEBHOOK_CATALOGUE_DOC = `query { webhookEventCatalogue { event group description } }`;
+export const WEBHOOK_CATALOGUE_DOC = `query { webhookEventCatalogue { event group groupId description } }`;
 
 export const AGENT_DOCS = {
   listAgents: `query ($projectId: String!) { listProjectAgents(projectId: $projectId) { ${AGENT} } }`,

@@ -69,3 +69,11 @@ in `test/sdk.test.ts`, `documents.test.ts`, `node.test.ts`,
   patterns miss (`src/errors.ts`).
 - A customer's own fake platform must answer `currentKey` once the sdk is
   used for anything but `sessions.create`.
+
+## Webhook event types (0.1.5, graphql-server plan 82)
+
+`WebhookEventType` = agent + billing + `PlatformWebhookEventType` (the
+whole platform's events: deployments, runtime, clusters, databases,
+domains, limits, security, advice). `WebhookEvent.data` is typed per
+event: `LambdaDeployEventData` for `lambda.build.*` / `lambda.deploy.*`,
+`PlatformNoticeEventData` for the other platform notices.

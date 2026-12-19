@@ -281,7 +281,7 @@ describe('webhooks (project webhooks, webhooks:manage)', () => {
         ['webhookEventCatalogue', {}],
       ],
     );
-    assert.match(work(calls)[8].query, /webhookEventCatalogue \{ event group description \}/);
+    assert.match(work(calls)[8].query, /webhookEventCatalogue \{ event group groupId description \}/);
   });
 
   it('events() does not need the project lookup', async () => {

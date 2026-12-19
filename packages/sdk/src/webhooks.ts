@@ -22,7 +22,11 @@ import {
 
 export { LambforgeClient, LambforgeOptions } from './client';
 export type {
+  AllWebhookEventData,
   BillingWebhookEventType,
+  LambdaDeployEventData,
+  PlatformNoticeEventData,
+  PlatformWebhookEventType,
   CreatedWebhook,
   InvoiceEventData,
   Page,

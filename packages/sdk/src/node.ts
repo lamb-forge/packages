@@ -15,7 +15,15 @@ import {
 import { WebhookEvent } from './types';
 
 export { signWebhook, VerifyWebhookOptions, WEBHOOK_HEADERS, WebhookHeaders };
-export type { WebhookEvent, WebhookEventData, WebhookEventType } from './types';
+export type {
+  AllWebhookEventData,
+  LambdaDeployEventData,
+  PlatformNoticeEventData,
+  PlatformWebhookEventType,
+  WebhookEvent,
+  WebhookEventData,
+  WebhookEventType,
+} from './types';
 
 /**
  * HMAC-SHA256 (the webhook's secret) over `<timestamp>.<raw body>`,
