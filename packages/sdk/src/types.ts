@@ -111,6 +111,18 @@ export interface BillIncluded {
   unit: string;
 }
 
+/** A discount agreed for the project (`ProjectBill.discount`): whole
+    months `fromMonth`..`toMonth` (YYYY-MM, toMonth null = until changed). */
+export interface BillDiscount {
+  percent: number;
+  /** all = plan fee, add-ons and usage above the included usage */
+  scope: 'all' | 'plan' | 'usage';
+  /** the text on the invoice line */
+  label: string | null;
+  fromMonth: string;
+  toMonth: string | null;
+}
+
 /**
  * The bill of one month (`projectBill`). Every amount is what you pay
  * (in `currency`), never Lambforge's own cost - and exact in cents that add
@@ -128,6 +140,11 @@ export interface ProjectBill {
   /** the metered usage before the plan's included usage */
   usageAmount: number;
   markupAmount: number;
+  /** the month's discount (a price agreement), deducted before credits and
+      tax; 0 when none */
+  discountAmount: number;
+  /** the discount that applies to this month, null when none */
+  discount: BillDiscount | null;
   creditsAmount: number;
   taxAmount: number;
   /** after the plan, included usage and credits; before tax */

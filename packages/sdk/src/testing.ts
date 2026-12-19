@@ -124,6 +124,8 @@ export function emptyBill(now = new Date()): ProjectBill {
     included: [],
     usageAmount: 0,
     markupAmount: 0,
+    discountAmount: 0,
+    discount: null,
     creditsAmount: 0,
     taxAmount: 0,
     subtotal: 0,

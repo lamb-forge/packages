@@ -72,8 +72,10 @@ The bill (`ProjectBill`): `currency`, `periodStart`, `periodEnd`,
 `sections[] { kind, amount, rows[] { product, name, quantity, unit, unitPrice, amount } }`
 (`kind`: plan, shared, cluster, ai, storage, domains, plugins, platform),
 `included[] { resource, included, used, unit }`, `usageAmount`,
-`markupAmount`, `creditsAmount`, `taxAmount`, `subtotal`, `total` (what
-the invoice charges), `estimate` (true while the month is open),
+`markupAmount`, `discountAmount` and `discount { percent, scope, label,
+fromMonth, toMonth }` (a price agreed with Lambforge: deducted before
+credits and tax, `null` when none), `creditsAmount`, `taxAmount`,
+`subtotal`, `total` (what the invoice charges), `estimate` (true while the month is open),
 `monthToDate`, `forecast`, `spendLimit`, `usedPercent`, `paused`.
 
 ### Example: an admin "Platform costs" page (GraphQL server, RxJS)
