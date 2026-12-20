@@ -23,6 +23,7 @@ export type {
   AgentWebhookDelivery,
   AgentWebhookInput,
   BudgetEventData,
+  IntegrationOptions,
   ConversationUsage,
   ConversationUsageOptions,
   CreatedAgentWebhook,
@@ -38,6 +39,7 @@ export type {
   UsageOptions,
   UsageTotals,
   WebhookDeliveryOptions,
+  WebhookKind,
   WebhookTokenUsage,
 } from '@lambforge/agents';
 

@@ -16,7 +16,7 @@ const CONVERSATION_USAGE = `id agentId subject tags title kind instructionVersio
 const BUDGET = 'id scope subject tagKey tagValue daily monthly updatedAt';
 const DELIVERY =
   'id webhookId eventId event status attempts lastStatus lastError durationMs createdAt deliveredAt nextAttemptAt payload';
-const WEBHOOK = `id name url events agentIds includeText active secretPrefix failureCount disabledReason lastDelivery { ${DELIVERY} } createdAt updatedAt`;
+const WEBHOOK = `id name url kind options targetLambda breakerOpen events agentIds includeText active secretPrefix failureCount disabledReason lastDelivery { ${DELIVERY} } createdAt updatedAt`;
 const FEEDBACK_TOTALS = 'up down satisfaction';
 
 // plan 68 billing (V4): API key with billing:read. Optional arguments (month,

@@ -616,6 +616,26 @@ export interface AgentWebhookInput {
   /** answer.finished carries the answer's text */
   includeText?: boolean;
   active?: boolean;
+  /** the project's lambda the url belongs to (shown in the list) */
+  targetLambda?: string | null;
+  /**
+   * Where it sends (set when creating, never changes): `url` (default) gets
+   * the signed JSON envelope; `slack` / `mattermost` get the app's own
+   * message - `url` is then the channel's incoming webhook address.
+   */
+  kind?: WebhookKind;
+  /** integrations only (kind slack / mattermost) */
+  options?: IntegrationOptions;
+}
+
+/** `url` = signed JSON (default); the rest are chat integrations. */
+export type WebhookKind = 'url' | 'slack' | 'mattermost';
+
+export interface IntegrationOptions {
+  /** detailed (default): title, fields, link; compact: one line */
+  style?: 'compact' | 'detailed';
+  /** who is pinged on critical events (failures, outages); default none */
+  mention?: 'none' | 'here' | 'channel';
 }
 
 export interface AgentWebhookDelivery {
@@ -638,7 +658,13 @@ export interface AgentWebhookDelivery {
 export interface AgentWebhook {
   id: string;
   name?: string | null;
+  /** for an integration only its masked form - the address is a credential */
   url: string;
+  kind?: WebhookKind | null;
+  options?: IntegrationOptions | null;
+  targetLambda?: string | null;
+  /** 10 failures in a row: new deliveries wait, one probe every 5 minutes */
+  breakerOpen?: boolean | null;
   events?: string[] | null;
   agentIds?: string[] | null;
   includeText?: boolean | null;

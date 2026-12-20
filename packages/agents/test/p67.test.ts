@@ -128,7 +128,7 @@ describe('budgets, webhooks, versions (plan 67 B E F)', () => {
         ['setProjectAgentExperiment', { agentId: 'a1', active: true, versionB: 4, split: 20 }],
       ],
     );
-    assert.match(calls[5].query, /createAgentWebhook\(projectId: \$projectId, webhook: \$webhook\) \{ secret webhook \{ id name url events agentIds includeText active secretPrefix failureCount disabledReason lastDelivery \{/);
+    assert.match(calls[5].query, /createAgentWebhook\(projectId: \$projectId, webhook: \$webhook\) \{ secret webhook \{ id name url kind options targetLambda breakerOpen events agentIds includeText active secretPrefix failureCount disabledReason lastDelivery \{/);
   });
 
   it('a budget refusal arrives as budget-reached with a hint', async () => {

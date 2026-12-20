@@ -70,6 +70,13 @@ in `test/sdk.test.ts`, `documents.test.ts`, `node.test.ts`,
 - A customer's own fake platform must answer `currentKey` once the sdk is
   used for anything but `sessions.create`.
 
+## Integrations (0.1.6, graphql-server plan 83)
+
+`WebhookKind` (`url` | `slack` | `mattermost`) and `IntegrationOptions` on
+`AgentWebhookInput` / `AgentWebhook` (re-exported from `@lambforge/agents`
+0.0.13): a webhook can post Slack / Mattermost messages instead of the signed
+envelope. Details: [webhook-integrations](webhook-integrations.md).
+
 ## Webhook event types (0.1.5, graphql-server plan 82)
 
 `WebhookEventType` = agent + billing + `PlatformWebhookEventType` (the
