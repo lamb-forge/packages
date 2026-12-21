@@ -183,6 +183,7 @@ describe('auth-helpers', () => {
 
 describe('mcp-connections', () => {
   it('maps platform codes to problems', () => {
+    assert.equal(connectionProblem('mcp-wrong-account: x'), 'wrong-account');
     assert.equal(connectionProblem('mcp-two-step-required: enrol a second factor'), 'two-step');
     assert.equal(connectionProblem('something else'), null);
     assert.equal(new McpConnectionsError('mcp-fresh-sign-in-required').problem, 'fresh-sign-in');

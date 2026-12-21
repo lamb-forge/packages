@@ -80,6 +80,9 @@ export type ConnectionProblem =
   | 'not-found'
   | 'name'
   | 'days'
+  /** an account of the wrong kind for this server: an app's people only
+      reach their own project's server, Lambforge accounts never an app's */
+  | 'wrong-account'
   /** network down, the platform not answering or answering garbage */
   | 'unavailable';
 
@@ -93,6 +96,7 @@ const PROBLEM_CODES: ReadonlyArray<readonly [string, ConnectionProblem]> = [
   ['mcp-server-not-found', 'not-found'],
   ['mcp-name-required', 'name'],
   ['mcp-invalid-days', 'days'],
+  ['mcp-wrong-account', 'wrong-account'],
 ];
 
 /** The problem a platform message carries (null = show the message). */
