@@ -14,7 +14,7 @@ import {
   tenantAllowed,
   tenantOf,
 } from '../src/auth';
-import { applyTenant, webAuthConfig } from '../src/auth-web';
+import { applyTenant, lambforgeWebConfig, webAuthConfig } from '../src/auth-web';
 import { absoluteScripts, AUTH_HELPER_FILES, AUTH_INIT_FILE, writeAuthHelpers$ } from '../src/auth-helpers';
 import { connectionProblem, McpConnectionsApi, McpConnectionsError } from '../src/mcp-connections';
 
@@ -98,11 +98,12 @@ describe('auth: createIdTokenVerifier', () => {
 describe('auth-web', () => {
   it('builds the Firebase config + tenant, popup by default', () => {
     const c = webAuthConfig({ FIREBASE_API_KEY: 'k', FIREBASE_TENANT_ID: 'mine-a1' });
-    assert.deepEqual(c.firebase, { apiKey: 'k', authDomain: `${LAMBFORGE_ACCOUNTS_PROJECT}.firebaseapp.com`, projectId: LAMBFORGE_ACCOUNTS_PROJECT });
+    assert.deepEqual(c.firebase, { apiKey: 'k', appId: '1:962894804196:web:ced2957e403596c1a728f1', authDomain: 'lambforge.com', projectId: LAMBFORGE_ACCOUNTS_PROJECT });
     assert.equal(c.tenantId, 'mine-a1');
     assert.equal(c.signIn, 'popup');
     assert.equal(webAuthConfig({ FIREBASE_API_KEY: 'k', FIREBASE_SIGN_IN: 'redirect' }).signIn, 'redirect');
-    assert.throws(() => webAuthConfig({}));
+    // another Firebase project has no defaults
+    assert.throws(() => webAuthConfig({ FIREBASE_PROJECT_ID: 'other-app' }));
   });
   it('applyTenant sets the tenant on the auth', () => {
     const auth = { tenantId: null as string | null };
@@ -177,5 +178,22 @@ describe('mcp-connections', () => {
     const fakeFetch = (async () => new Response(JSON.stringify({ errors: [{ message: 'mcp-request-closed' }] }))) as unknown as typeof fetch;
     const api = new McpConnectionsApi({ projectId: 'p1', lambda: 'mcp', idToken: () => Promise.resolve('tok'), fetch: fakeFetch });
     await assert.rejects(firstValueFrom(api.deny('r1')), (e: McpConnectionsError) => e.problem === 'request-closed');
+  });
+});
+
+describe('settings JSON (0.1.9)', () => {
+  it('one JSON is all an app sets: browser config and server config', () => {
+    const web = lambforgeWebConfig('{"tenantId":"myapp-x7k2q"}');
+    assert.equal(web.tenantId, 'myapp-x7k2q');
+    assert.equal(web.firebase.projectId, 'graphql-server-9e3db');
+    assert.ok(web.firebase.apiKey.startsWith('AIza'));
+    assert.equal(web.firebase.authDomain, 'lambforge.com');
+    assert.equal(web.signIn, 'popup');
+    assert.equal(lambforgeWebConfig({ tenantId: 't', authDomain: 'myapp.lambforge.app', signIn: 'redirect' }).firebase.authDomain, 'myapp.lambforge.app');
+    assert.throws(() => lambforgeWebConfig('{}'), /tenantId is missing/);
+    assert.deepEqual(authConfigFromEnv({ LAMBFORGE_AUTH: '{"tenantId":"myapp-x7k2q"}' }), {
+      projectId: 'graphql-server-9e3db',
+      tenantId: 'myapp-x7k2q',
+    });
   });
 });

@@ -1,6 +1,6 @@
 {
   "name": "@lambforge/sdk",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Lambforge from your server with one API key: your bill (plan, infrastructure, AI, invoices), AI usage and budgets, project webhooks, agent sessions and embeddings - RxJS Observables",
   "license": "MIT",
   "main": "dist/index.js",
@@ -30,6 +30,9 @@
       ],
       "auth-web": [
         "dist/auth-web.d.ts"
+      ],
+      "auth-firebase": [
+        "dist/auth-firebase.d.ts"
       ],
       "auth-helpers": [
         "dist/auth-helpers.d.ts"
@@ -76,6 +79,10 @@
       "types": "./dist/auth-web.d.ts",
       "default": "./dist/auth-web.js"
     },
+    "./auth-firebase": {
+      "types": "./dist/auth-firebase.d.ts",
+      "default": "./dist/auth-firebase.js"
+    },
     "./auth-helpers": {
       "types": "./dist/auth-helpers.d.ts",
       "default": "./dist/auth-helpers.js"
@@ -96,7 +103,9 @@
     "auth-helpers.js",
     "auth-helpers.d.ts",
     "mcp-connections.js",
-    "mcp-connections.d.ts"
+    "mcp-connections.d.ts",
+    "auth-firebase.js",
+    "auth-firebase.d.ts"
   ],
   "repository": {
     "type": "git",
@@ -133,5 +142,16 @@
   },
   "bin": {
     "lambforge-auth-helpers": "bin/lambforge-auth-helpers.js"
+  },
+  "devDependencies": {
+    "firebase": "^13.5.1"
+  },
+  "peerDependencies": {
+    "firebase": ">=10 <14"
+  },
+  "peerDependenciesMeta": {
+    "firebase": {
+      "optional": true
+    }
   }
 }

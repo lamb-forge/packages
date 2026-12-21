@@ -276,6 +276,24 @@ connections.approve(requestId, 'READ').subscribe((url) => location.assign(url));
 Approving needs a fresh sign-in with a second factor (`error.problem`:
 `fresh-sign-in`, `two-step`).
 
+### Quick start (0.1.9): one JSON
+
+Project -> Auth shows your settings as one JSON, for example
+`{ "tenantId": "myapp-x7k2q" }`. That is all you set.
+
+```ts
+// browser (npm install @lambforge/sdk firebase)
+import { lambforgeAuth, signInWithGoogle, idToken } from '@lambforge/sdk/auth-firebase';
+const auth = lambforgeAuth({ tenantId: 'myapp-x7k2q' });
+signInWithGoogle(auth).subscribe();
+idToken(auth).subscribe((token) => fetch('/api/me', { headers: { authorization: `Bearer ${token}` } }));
+
+// server: env LAMBFORGE_AUTH='{"tenantId":"myapp-x7k2q"}'
+import { authConfigFromEnv, createIdTokenVerifier } from '@lambforge/sdk/auth';
+const verify = createIdTokenVerifier(authConfigFromEnv());
+verify(token).subscribe((person) => person.uid);
+```
+
 ### Your people from your server (0.1.8)
 
 With an API key that holds the scope `auth:users`:

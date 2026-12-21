@@ -18,13 +18,15 @@ import { createRemoteJWKSet, JWTPayload, jwtVerify } from 'jose';
 import { defer, Observable, throwError } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 
-import { FIREBASE_JWKS_URL, LAMBFORGE_ACCOUNTS_PROJECT } from './constants';
+import { authSettingsOf, FIREBASE_JWKS_URL, LAMBFORGE_ACCOUNTS_PROJECT, LambforgeAuthSettings } from './constants';
 
-export { FIREBASE_JWKS_URL, LAMBFORGE_ACCOUNTS_PROJECT };
+export { authSettingsOf, FIREBASE_JWKS_URL, LAMBFORGE_ACCOUNTS_PROJECT };
+export type { LambforgeAuthSettings };
 
 export interface LambforgeAuthConfig {
-  /** Firebase project whose tokens are accepted (`aud` / `iss`). */
-  projectId: string;
+  /** Firebase project whose tokens are accepted (`aud` / `iss`); default
+      the Lambforge accounts project. */
+  projectId?: string;
   /** The tenant whose people are accepted; unset = people without a tenant. */
   tenantId?: string;
   /** Default: Google's securetoken JWKS. Tests point it at their own keys. */
@@ -72,14 +74,16 @@ export const tenantAllowed = (firebase: unknown, expected?: string | null): bool
   tenantOf(firebase) === (expected || null);
 
 /**
- * The config from the environment: `FIREBASE_PROJECT_ID` (default: the
- * Lambforge accounts project), `FIREBASE_TENANT_ID`, `FIREBASE_JWKS_URL`.
+ * The config from the environment: `LAMBFORGE_AUTH` (the settings JSON of
+ * Project -> Auth), or `FIREBASE_PROJECT_ID` (default: the Lambforge
+ * accounts project) + `FIREBASE_TENANT_ID`; `FIREBASE_JWKS_URL` for tests.
  */
 export function authConfigFromEnv(
   env: Record<string, string | undefined> = (globalThis as { process?: { env: Record<string, string | undefined> } })
     .process?.env ?? {},
 ): LambforgeAuthConfig {
-  const tenantId = env.FIREBASE_TENANT_ID?.trim();
+  const json = env.LAMBFORGE_AUTH?.trim();
+  const tenantId = json ? authSettingsOf(json).tenantId.trim() : env.FIREBASE_TENANT_ID?.trim();
   const jwksUrl = env.FIREBASE_JWKS_URL?.trim();
   return {
     projectId: env.FIREBASE_PROJECT_ID?.trim() || LAMBFORGE_ACCOUNTS_PROJECT,
@@ -124,15 +128,13 @@ export function identityOf(payload: JWTPayload, tenantId?: string | null): Lambf
 export function createIdTokenVerifier(
   config: LambforgeAuthConfig,
 ): (token: string) => Observable<LambforgeIdentity> {
-  if (!config?.projectId) {
-    throw new LambforgeAuthError('Lambforge Auth: projectId is missing', 'invalid-token');
-  }
+  const projectId = config?.projectId || LAMBFORGE_ACCOUNTS_PROJECT;
   const jwks = createRemoteJWKSet(new URL(config.jwksUrl ?? FIREBASE_JWKS_URL));
   return (token: string) =>
     defer(() =>
       jwtVerify(token, jwks, {
-        issuer: `https://securetoken.google.com/${config.projectId}`,
-        audience: config.projectId,
+        issuer: `https://securetoken.google.com/${projectId}`,
+        audience: projectId,
       }),
     ).pipe(
       catchError((e: Error) =>
