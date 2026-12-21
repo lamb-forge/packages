@@ -122,13 +122,32 @@ describe('auth-helpers', () => {
       return new Response(url.endsWith('.js') ? 'js' : '<script src="handler.js"></script>');
     }) as typeof fetch;
     const r = await firstValueFrom(
-      writeAuthHelpers$('dist', { project: 'demo', fetch: fakeFetch, webConfig: { apiKey: 'k' }, write: (f, b) => (written[f] = typeof b === 'string' ? b : new TextDecoder().decode(b)) }),
+      writeAuthHelpers$('dist', { project: 'demo', fetch: fakeFetch, webConfig: { apiKey: 'k', projectId: undefined, appId: '' }, write: (f, b) => (written[f] = typeof b === 'string' ? b : new TextDecoder().decode(b)) }),
     );
     assert.deepEqual(r.files, [...AUTH_HELPER_FILES.map(([, f]) => f), AUTH_INIT_FILE]);
     assert.equal(r.initFromHosting, false);
     assert.equal(written['__/auth/handler/index.html'], '<script src="/__/auth/handler.js"></script>');
     assert.deepEqual(JSON.parse(written[AUTH_INIT_FILE]), { projectId: 'demo', apiKey: 'k' });
   });
+  it('McpConnectionsApi: network, non-JSON and empty answers are McpConnectionsError unavailable; signed out = invalid-token', async () => {
+    const api = (f: typeof fetch, token: string | null = 't') =>
+      new McpConnectionsApi({ projectId: 'p', lambda: 'mcp', idToken: () => token, fetch: f });
+    const cases: Array<[typeof fetch, string | null, string]> = [
+      [(async () => { throw new TypeError('fetch failed'); }) as unknown as typeof fetch, 't', 'unavailable'],
+      [(async () => new Response('<html>', { status: 502 })) as unknown as typeof fetch, 't', 'unavailable'],
+      [(async () => new Response('{"data":null}')) as unknown as typeof fetch, 't', 'unavailable'],
+      [(async () => new Response('{"errors":[{"message":"mcp-token-limit: 20"}]}')) as unknown as typeof fetch, 't', 'limit'],
+      [(async () => new Response('{}')) as unknown as typeof fetch, null, 'invalid-token'],
+    ];
+    for (const [f, token, problem] of cases) {
+      await assert.rejects(firstValueFrom(api(f, token).list()), (e: McpConnectionsError) => {
+        assert.ok(e instanceof McpConnectionsError, `${problem}: ${e?.constructor?.name} ${(e as Error)?.message}`);
+        assert.equal(e.problem, problem);
+        return true;
+      });
+    }
+  });
+
   it('fails on any HTTP error and on a bad project id', async () => {
     const failing = (async () => new Response('x', { status: 500 })) as unknown as typeof fetch;
     await assert.rejects(firstValueFrom(writeAuthHelpers$('dist', { project: 'demo', fetch: failing, write: () => undefined })), /HTTP 500/);

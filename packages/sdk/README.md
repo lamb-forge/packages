@@ -276,6 +276,30 @@ connections.approve(requestId, 'READ').subscribe((url) => location.assign(url));
 Approving needs a fresh sign-in with a second factor (`error.problem`:
 `fresh-sign-in`, `two-step`).
 
+### Your people from your server (0.1.8)
+
+With an API key that holds the scope `auth:users`:
+
+```ts
+const lf = new Lambforge({ apiKey: process.env.LAMBFORGE_API_KEY! });
+lf.auth.createUser({ email, password, displayName });   // e-mail + password person
+lf.auth.customToken(uid, { role: 'student' });           // -> { token, tenantId }
+lf.auth.list(); lf.auth.setDisabled(uid, true); lf.auth.delete(uid); lf.auth.status();
+```
+
+No Google or Firebase credentials go in your app. Lambforge knows the project's tenant.
+
+### Notes
+
+- **Which verifier to use:** `createIdTokenVerifier(config)` is what servers use. It verifies the token and returns the identity.
+  - `identityOf`, `tenantOf` and `tenantAllowed` are the pieces it is made of, for a gateway that already has a decoded token.
+  - An unset `tenantId` accepts ONLY people without a tenant.
+- **`lambforge-auth-helpers`** is opt-in: it does nothing unless `FIREBASE_AUTH_HELPER_PROJECT` is set or `--default-project` is passed.
+- **Bundlers:**
+  - `auth-web` and `mcp-connections` load neither jose nor `@lambforge/agents`.
+  - The package is CommonJS.
+  - Bundlers that ignore `exports` (Parcel without `packageExports`) find the root files `auth.js`, `auth-web.js`, `auth-helpers.js` and `mcp-connections.js`.
+
 ## Just one module
 
 Each module is its own subpath; it loads only what it needs:

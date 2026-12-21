@@ -12,7 +12,9 @@
 import { defer, from, Observable, of, throwError } from 'rxjs';
 import { map, switchMap, take } from 'rxjs/operators';
 
-import { DEFAULT_URL, graphqlUrl } from './http';
+import { LAMBFORGE_API_URL as DEFAULT_URL } from './constants';
+
+const graphqlUrl = (url: string) => `${url.replace(/\/+$/, '')}/graphql`;
 
 export type ConnectionScope = 'READ' | 'WRITE';
 /** A token's life in days (the only values the platform allows). */
@@ -77,7 +79,9 @@ export type ConnectionProblem =
   | 'invalid-token'
   | 'not-found'
   | 'name'
-  | 'days';
+  | 'days'
+  /** network down, the platform not answering or answering garbage */
+  | 'unavailable';
 
 const PROBLEM_CODES: ReadonlyArray<readonly [string, ConnectionProblem]> = [
   ['mcp-fresh-sign-in-required', 'fresh-sign-in'],
@@ -98,12 +102,18 @@ export const connectionProblem = (message: string | null | undefined): Connectio
 /** A refusal of the platform: `problem` to switch on, the message as is. */
 export class McpConnectionsError extends Error {
   readonly problem: ConnectionProblem | null;
-  constructor(message: string) {
+  /** the platform's code (`mcp-...`) when it gave one */
+  readonly code: string | null;
+  constructor(message: string, problem?: ConnectionProblem, code?: string | null) {
     super(message);
     this.name = 'McpConnectionsError';
-    this.problem = connectionProblem(message);
+    this.problem = problem ?? connectionProblem(message);
+    this.code = code ?? message.match(/\b(mcp-[a-z-]+)/)?.[1] ?? null;
   }
 }
+
+const unavailable = (why: string) =>
+  new McpConnectionsError(`The platform did not answer (${why}).`, 'unavailable', null);
 
 const CONNECTION_FIELDS = `id kind name clientName projectId projectName lambda resourceUrl scope prefix createdAt expiresAt lastUsedAt lastUsedIp revokedAt revokedReason active`;
 const AUTHORIZATION_FIELDS = `requestId clientName clientId redirectHost loopback projectId projectName projectLogo lambda resourceUrl scopes writeAllowed expiresAt status`;
@@ -137,8 +147,9 @@ export interface McpConnectionsOptions {
   /** Your MCP server on Lambforge: its project and lambda name. */
   projectId: string;
   lambda: string;
-  /** The person's current Firebase ID token (taken once per call). */
-  idToken: () => Observable<string> | Promise<string> | string;
+  /** The person's current Firebase ID token (taken once per call); null /
+      empty = signed out (the call fails with problem `invalid-token`). */
+  idToken: () => Observable<string | null> | Promise<string | null> | string | null;
   /** default https://api.lambforge.com */
   url?: string;
   fetch?: typeof fetch;
@@ -195,10 +206,10 @@ export class McpConnectionsApi {
     return { projectId: this.#options.projectId, lambda: this.#options.lambda };
   }
 
-  #token$(): Observable<string> {
+  #token$(): Observable<string | null> {
     return defer(() => {
       const t = this.#options.idToken();
-      return typeof t === 'string' ? of(t) : from(t);
+      return t === null || t === undefined || typeof t === 'string' ? of(t ?? null) : from(t);
     }).pipe(take(1));
   }
 
@@ -207,19 +218,45 @@ export class McpConnectionsApi {
     return this.#token$().pipe(
       switchMap((idToken) => {
         if (!idToken) return throwError(() => new McpConnectionsError('mcp-invalid-id-token: not signed in'));
-        return defer(() =>
+        // unsubscribing aborts the request
+        return new Observable<Response>((subscriber) => {
+          const abort = typeof AbortController === 'function' ? new AbortController() : null;
           fetchImpl(graphqlUrl(this.#options.url ?? DEFAULT_URL), {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ query: MCP_CONNECTION_DOCS[field], variables: { ...variables, idToken } }),
-          }),
-        );
+            signal: abort?.signal,
+          }).then(
+            (res) => {
+              subscriber.next(res);
+              subscriber.complete();
+            },
+            (e) => subscriber.error(unavailable(e?.name === 'AbortError' ? 'aborted' : 'network')),
+          );
+          return () => abort?.abort();
+        });
       }),
-      switchMap((res) => defer(() => res.json() as Promise<{ data?: Record<string, unknown> | null; errors?: { message?: string }[] }>)),
+      switchMap((res) =>
+        defer(() => res.text()).pipe(
+          map((text) => {
+            try {
+              return JSON.parse(text) as {
+                data?: Record<string, unknown> | null;
+                errors?: { message?: string; extensions?: { code?: string } }[];
+              };
+            } catch {
+              throw unavailable(`HTTP ${res.status}, not JSON`);
+            }
+          }),
+        ),
+      ),
       switchMap((body) => {
-        const error = body?.errors?.[0]?.message;
-        if (error || !body?.data || body.data[field] === undefined) {
-          return throwError(() => new McpConnectionsError(error || 'The platform did not answer.'));
+        const first = body?.errors?.[0];
+        if (first?.message) {
+          return throwError(() => new McpConnectionsError(first.message as string));
+        }
+        if (!body?.data || body.data[field] === undefined) {
+          return throwError(() => unavailable('no data'));
         }
         return of(body.data[field] as T);
       }),

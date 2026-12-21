@@ -2,6 +2,7 @@ import { Observable } from 'rxjs';
 
 import { AgentsApi, EmbeddingsApi, SessionsApi } from './agents';
 import { AiApi } from './ai';
+import { AuthUsersApi } from './auth-users';
 import { BillingApi } from './billing';
 import { LambforgeClient, LambforgeOptions } from './client';
 import { KeyInfo } from './types';
@@ -13,7 +14,7 @@ import { WebhooksApi } from './webhooks';
  * project; it is looked up once (`lf.key()`) and shared by every call.
  * Each module needs its scope on the key (`billing:read`, `usage:read`,
  * `budgets:manage`, `webhooks:manage`, `agents:session`,
- * `embeddings:create`, `agents:manage`). Every method returns a cold RxJS
+ * `embeddings:create`, `agents:manage`, `auth:users`). Every method returns a cold RxJS
  * Observable - nothing is sent until you subscribe.
  */
 export class Lambforge {
@@ -21,6 +22,8 @@ export class Lambforge {
   readonly billing: BillingApi;
   readonly ai: AiApi;
   readonly webhooks: WebhooksApi;
+  /** Lambforge Auth: the project's own people (scope `auth:users`) */
+  readonly auth: AuthUsersApi;
   readonly agents: AgentsApi;
   /** = `agents.sessions` - the `@lambforge/agents` spelling (`lf.sessions.create`) */
   readonly sessions: SessionsApi;
@@ -32,6 +35,7 @@ export class Lambforge {
     this.billing = new BillingApi(this.#client);
     this.ai = new AiApi(this.#client);
     this.webhooks = new WebhooksApi(this.#client);
+    this.auth = new AuthUsersApi(this.#client);
     this.agents = new AgentsApi(this.#client);
     this.sessions = this.agents.sessions;
     this.embeddings = this.agents.embeddings;

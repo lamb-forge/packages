@@ -1,20 +1,29 @@
 #!/usr/bin/env node
-// lambforge-auth-helpers <dist>: Firebase's sign-in helper pages into <dist>/__/
-// (see @lambforge/sdk/auth-helpers). Env: FIREBASE_AUTH_HELPER_PROJECT (default
-// the Lambforge accounts project), FIREBASE_API_KEY / FIREBASE_AUTH_DOMAIN /
-// FIREBASE_PROJECT_ID / FIREBASE_APP_ID for init.json when the project has none.
+// lambforge-auth-helpers <dist> [--default-project]: Firebase's sign-in helper
+// pages into <dist>/__/ (see @lambforge/sdk/auth-helpers), so the app's own
+// host can be its authDomain.
+// Opt-in: does nothing unless FIREBASE_AUTH_HELPER_PROJECT is set, or
+// --default-project is given (= the Lambforge accounts project).
+// FIREBASE_API_KEY / FIREBASE_AUTH_DOMAIN / FIREBASE_PROJECT_ID /
+// FIREBASE_APP_ID fill init.json when the project serves none.
 const { lastValueFrom } = require('rxjs');
 const { writeAuthHelpers$ } = require('../dist/auth-helpers.js');
 
-const dist = process.argv[2];
+const args = process.argv.slice(2);
+const dist = args.find((a) => !a.startsWith('--'));
 if (!dist) {
-  console.error('usage: lambforge-auth-helpers <dist dir>');
+  console.error('usage: lambforge-auth-helpers <dist dir> [--default-project]');
   process.exit(1);
 }
 const env = process.env;
+const project = env.FIREBASE_AUTH_HELPER_PROJECT || undefined;
+if (!project && !args.includes('--default-project')) {
+  console.log('[auth-helpers] skipped: FIREBASE_AUTH_HELPER_PROJECT is not set');
+  process.exit(0);
+}
 lastValueFrom(
   writeAuthHelpers$(dist, {
-    project: env.FIREBASE_AUTH_HELPER_PROJECT || undefined,
+    project,
     webConfig: {
       apiKey: env.FIREBASE_API_KEY,
       authDomain: env.FIREBASE_AUTH_DOMAIN,

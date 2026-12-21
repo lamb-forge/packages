@@ -5,7 +5,7 @@
  *
  * The values are public by design - they ship in every web bundle.
  */
-import { LAMBFORGE_ACCOUNTS_PROJECT } from './auth';
+import { LAMBFORGE_ACCOUNTS_PROJECT } from './constants';
 
 export { LAMBFORGE_ACCOUNTS_PROJECT };
 

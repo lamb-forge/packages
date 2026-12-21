@@ -18,12 +18,9 @@ import { createRemoteJWKSet, JWTPayload, jwtVerify } from 'jose';
 import { defer, Observable, throwError } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 
-/** Google's public keys for every Firebase ID token. */
-export const FIREBASE_JWKS_URL =
-  'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+import { FIREBASE_JWKS_URL, LAMBFORGE_ACCOUNTS_PROJECT } from './constants';
 
-/** The Lambforge accounts project: Lambforge Auth tenants live here. */
-export const LAMBFORGE_ACCOUNTS_PROJECT = 'graphql-server-9e3db';
+export { FIREBASE_JWKS_URL, LAMBFORGE_ACCOUNTS_PROJECT };
 
 export interface LambforgeAuthConfig {
   /** Firebase project whose tokens are accepted (`aud` / `iss`). */
@@ -148,3 +145,7 @@ export function createIdTokenVerifier(
 /** One-off check (a verifier per call - prefer `createIdTokenVerifier`). */
 export const verifyIdToken = (token: string, config: LambforgeAuthConfig): Observable<LambforgeIdentity> =>
   createIdTokenVerifier(config)(token);
+
+// The server side of the project's people (API key, scope auth:users).
+export { AuthUsersApi } from './auth-users';
+export type { AuthCustomToken, AuthStatus, AuthUser, AuthUserPage, NewAuthUser } from './auth-users';

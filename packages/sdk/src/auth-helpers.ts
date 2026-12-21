@@ -17,9 +17,13 @@
 import { defer, from, Observable, throwError } from 'rxjs';
 import { concatMap, map, reduce, switchMap } from 'rxjs/operators';
 
-import { LAMBFORGE_ACCOUNTS_PROJECT } from './auth';
+import { LAMBFORGE_ACCOUNTS_PROJECT } from './constants';
 
 /** [path on firebaseapp.com, file written under dist] */
+/** only the keys with a value: an unset env var must not erase a default */
+const definedOnly = (o?: object | null): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+
 export const AUTH_HELPER_FILES: ReadonlyArray<readonly [string, string]> = [
   ['__/auth/handler', '__/auth/handler/index.html'],
   ['__/auth/handler.js', '__/auth/handler.js'],
@@ -97,7 +101,7 @@ export function writeAuthHelpers$(dist: string, options: AuthHelpersOptions = {}
   return files$.pipe(
     switchMap((files) =>
       get$(AUTH_INIT_FILE).pipe(
-        switchMap((res) => (res.ok ? defer(() => res.text()).pipe(map((text) => ({ text, hosting: true }))) : [{ text: JSON.stringify({ projectId: project, ...(options.webConfig ?? {}) }), hosting: false }])),
+        switchMap((res) => (res.ok ? defer(() => res.text()).pipe(map((text) => ({ text, hosting: true }))) : [{ text: JSON.stringify({ projectId: project, ...definedOnly(options.webConfig) }), hosting: false }])),
         map(({ text, hosting }) => {
           write(AUTH_INIT_FILE, text);
           return { project, files: [...files, AUTH_INIT_FILE], initFromHosting: hosting };
