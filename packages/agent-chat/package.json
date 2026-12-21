@@ -1,6 +1,6 @@
 {
   "name": "@lambforge/agent-chat",
-  "version": "0.0.11",
+  "version": "0.0.12",
   "description": "<lambforge-agent-chat> and <lambforge-agent-usage>: a chat with your Lambforge agent and its usage on any site - one script tag or a web component (@rhtml/component + @rxdi/redux-store)",
   "license": "MIT",
   "main": "dist/index.cjs",
@@ -45,7 +45,7 @@
     "test": "node scripts/test.mjs"
   },
   "dependencies": {
-    "@lambforge/agents": "^0.0.13",
+    "@lambforge/agents": "^0.0.14",
     "rxjs": "^7.8.2"
   },
   "devDependencies": {
