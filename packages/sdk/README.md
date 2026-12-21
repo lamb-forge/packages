@@ -220,6 +220,62 @@ the Lambforge API, also answer `currentKey` (`{ keyId, projectId, role,
 scopes, agents, secret }`) - the sdk asks it once before the first call that
 needs the project (`sessions.create` does not).
 
+## Lambforge Auth: your project's own users
+
+With Lambforge Auth (Project -> Auth, every plan after Free) your app's people
+live in a **tenant** of the Lambforge accounts project: Google, e-mail and
+two-step sign-in, kept by Lambforge. The token checks always look at the
+tenant: a token of another app's tenant is refused.
+
+Server - check a person's ID token (no service account needed):
+
+```ts
+import { authConfigFromEnv, createIdTokenVerifier } from '@lambforge/sdk/auth';
+
+// FIREBASE_TENANT_ID = your tenant (Project -> Auth); FIREBASE_PROJECT_ID defaults to the Lambforge accounts project
+const verify = createIdTokenVerifier(authConfigFromEnv());
+verify(idToken).subscribe({
+  next: (person) => console.log(person.uid, person.email, person.secondFactor),
+  error: (e) => console.log(e.code), // 'invalid-token' | 'no-subject' | 'other-tenant'
+});
+```
+
+Browser - point Firebase at your tenant:
+
+```ts
+import { initializeApp } from 'firebase/app';
+import { getAuth } from 'firebase/auth';
+import { applyTenant, webAuthConfig } from '@lambforge/sdk/auth-web';
+
+const config = webAuthConfig({
+  FIREBASE_API_KEY: process.env.FIREBASE_API_KEY,
+  FIREBASE_AUTH_DOMAIN: process.env.FIREBASE_AUTH_DOMAIN, // your own host, with the helpers below
+  FIREBASE_TENANT_ID: process.env.FIREBASE_TENANT_ID,
+});
+const auth = applyTenant(getAuth(initializeApp(config.firebase)), config);
+```
+
+Build - serve Firebase's sign-in helper pages from your own site, so Google
+says "continue to <your host>" and sign-in stays same-site:
+
+```bash
+lambforge-auth-helpers dist   # after your build; writes dist/__/auth/* and dist/__/firebase/init.json
+```
+
+AI connections - the signed-in person's connections to your MCP server
+(an "AI connections" page and the `/connect` consent page):
+
+```ts
+import { McpConnectionsApi } from '@lambforge/sdk/mcp-connections';
+
+const connections = new McpConnectionsApi({ projectId, lambda: 'mcp', idToken: () => auth.currentUser!.getIdToken() });
+connections.list().subscribe(console.log);
+connections.approve(requestId, 'READ').subscribe((url) => location.assign(url));
+```
+
+Approving needs a fresh sign-in with a second factor (`error.problem`:
+`fresh-sign-in`, `two-step`).
+
 ## Just one module
 
 Each module is its own subpath; it loads only what it needs:
