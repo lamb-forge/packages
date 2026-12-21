@@ -1,7 +1,8 @@
 # Lambforge packages - agent guide
 
-npm monorepo of the `@lambforge/*` packages (npm workspaces + lerna, ONE
-version for all packages). Node >= 20, TypeScript, RxJS.
+npm monorepo of the `@lambforge/*` packages (npm workspaces + lerna in INDEPENDENT
+mode: each package its own version - a fixed-mode bump once DOWNGRADED
+sdk 0.1.6 -> 0.0.11, 2026-12-21). Node >= 20, TypeScript, RxJS.
 
 - `packages/runtime` - `@lambforge/runtime`: health checks
   (`registerHealthCheck`, `probe$`) and `trackWork`, shared with the Lambforge

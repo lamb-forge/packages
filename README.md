@@ -22,7 +22,7 @@ npm test
 ## Release
 
 ```sh
-npm run release        # lerna version patch: every package, one commit + tag
+npm run release        # lerna version patch (independent): each changed package +1 patch, one commit + a tag per package
 git push --follow-tags  # CI (Publish) publishes every version not yet on npm
 ```
 

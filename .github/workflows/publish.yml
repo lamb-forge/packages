@@ -2,7 +2,7 @@ name: Publish
 
 # Every push to main: build + test, then publish each package whose version
 # is not on npm yet (lerna publish from-package). A normal commit publishes
-# nothing; `npm run release` (lerna version, one version for all packages)
+# nothing; `npm run release` (lerna version, independent: each package its own version)
 # bumps, tags and pushes - that push publishes.
 on:
   push:
