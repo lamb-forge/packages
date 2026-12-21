@@ -45,7 +45,7 @@
     "test": "node scripts/test.mjs"
   },
   "dependencies": {
-    "@lambforge/agents": "^0.0.12",
+    "@lambforge/agents": "^0.0.13",
     "rxjs": "^7.8.2"
   },
   "devDependencies": {

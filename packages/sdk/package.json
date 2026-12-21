@@ -1,6 +1,6 @@
 {
   "name": "@lambforge/sdk",
-  "version": "0.0.11",
+  "version": "0.1.7",
   "description": "Lambforge from your server with one API key: your bill (plan, infrastructure, AI, invoices), AI usage and budgets, project webhooks, agent sessions and embeddings - RxJS Observables",
   "license": "MIT",
   "main": "dist/index.js",
@@ -119,7 +119,7 @@
     "test": "tsx --test test/*.test.ts"
   },
   "dependencies": {
-    "@lambforge/agents": "^0.0.11",
+    "@lambforge/agents": "^0.0.13",
     "jose": "^5.10.0",
     "rxjs": "^7.8.2"
   },
