@@ -16,6 +16,7 @@ const EXPECTED: Record<string, string[]> = {
   './node': ['verifyWebhook', 'signWebhook', 'WEBHOOK_HEADERS'],
   './testing': ['createMockLambforge', 'mockRefusal', 'MOCK_WEBHOOK_EVENTS', 'emptyBill'],
   './auth': ['createIdTokenVerifier', 'verifyIdToken', 'tenantAllowed', 'tenantOf', 'authConfigFromEnv', 'identityOf', 'LambforgeAuthError', 'LAMBFORGE_ACCOUNTS_PROJECT', 'FIREBASE_JWKS_URL'],
+  './sign-in': ['lambforgeSignIn', 'LambforgeSignIn', 'SignInError'],
   './auth-web': ['webAuthConfig', 'lambforgeWebConfig', 'applyTenant', 'authSettingsOf', 'LAMBFORGE_ACCOUNTS_PROJECT'],
   './auth-firebase': ['lambforgeAuth', 'signInWithGoogle', 'signInWithPassword', 'signInWithToken', 'signOut', 'person', 'idToken'],
   './auth-helpers': ['writeAuthHelpers$', 'absoluteScripts', 'AUTH_HELPER_FILES', 'AUTH_INIT_FILE'],

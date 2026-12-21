@@ -1,0 +1,255 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createServer, Server } from 'node:http';
+import { AddressInfo } from 'node:net';
+import { after, before, beforeEach, describe, it } from 'node:test';
+
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { firstValueFrom, lastValueFrom } from 'rxjs';
+
+import { authConfigFromEnv, createIdTokenVerifier, LambforgeAuthError } from '../src/auth';
+import { lambforgeSignIn, SignInError } from '../src/sign-in';
+
+const PID = 'a'.repeat(24);
+const OTHER = 'b'.repeat(24);
+const CLIENT = 'lfacl_1';
+const SITE = 'https://app.example.com';
+const ISSUER = `https://auth.lambforge.com/p/${PID}`;
+
+type Claims = Record<string, unknown>;
+let server: Server;
+let jwksUrl = '';
+let sign: (claims: Claims, o: { iss?: string; aud: string; typ?: string; exp?: string }) => Promise<string>;
+
+before(async () => {
+  const { publicKey, privateKey } = await generateKeyPair('RS256');
+  const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256' };
+  server = createServer((_, res) => res.end(JSON.stringify({ keys: [jwk] })));
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+  jwksUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/jwks`;
+  sign = (claims, { iss = ISSUER, aud, typ, exp = '15m' }) =>
+    new SignJWT(claims)
+      .setProtectedHeader({ alg: 'RS256', kid: 'k1', ...(typ ? { typ } : {}) })
+      .setIssuer(iss)
+      .setAudience(aud)
+      .setSubject('u1')
+      .setIssuedAt()
+      .setExpirationTime(exp)
+      .sign(privateKey);
+});
+after(() => server.close());
+
+const refusedAs = (code: string) => (e: LambforgeAuthError) => e.code === code;
+
+describe('auth: the sign-in page of a project', () => {
+  const who = { email: 'a@b.c', email_verified: true, amr: ['mfa', 'otp'], idp: 'google.com', auth_time: 100 };
+
+  it('accepts its access token and says who it is', async () => {
+    const verify = createIdTokenVerifier({ issuer: ISSUER, jwksUrl });
+    const p = await firstValueFrom(verify(await sign(who, { aud: ISSUER, typ: 'at+jwt' })));
+    assert.deepEqual(
+      [p.uid, p.email, p.emailVerified, p.secondFactor, p.signInProvider, p.authTime],
+      ['u1', 'a@b.c', true, true, 'google.com', 100],
+    );
+  });
+
+  it("refuses the ID token, another project's token (same key) and an old one", async () => {
+    const verify = createIdTokenVerifier({ issuer: ISSUER, jwksUrl });
+    const other = ISSUER.replace(PID, OTHER);
+    for (const token of [
+      await sign(who, { aud: CLIENT }),
+      await sign(who, { aud: ISSUER }),
+      await sign(who, { iss: other, aud: other, typ: 'at+jwt' }),
+      await sign(who, { iss: other, aud: ISSUER, typ: 'at+jwt' }),
+      await sign(who, { aud: ISSUER, typ: 'at+jwt', exp: '-1m' }),
+      'garbage',
+    ]) {
+      await assert.rejects(firstValueFrom(verify(token)), refusedAs('invalid-token'));
+    }
+  });
+
+  it('issuer alone never accepts a Firebase token; with a tenant both work', async () => {
+    const google = 'https://securetoken.google.com/graphql-server-9e3db';
+    const account = await sign({}, { iss: google, aud: 'graphql-server-9e3db' });
+    const mine = await sign({ firebase: { tenant: 't1' } }, { iss: google, aud: 'graphql-server-9e3db' });
+    const page = await sign(who, { aud: ISSUER, typ: 'at+jwt' });
+    const only = createIdTokenVerifier({ issuer: ISSUER, jwksUrl });
+    await assert.rejects(firstValueFrom(only(account)), refusedAs('invalid-token'));
+    await assert.rejects(firstValueFrom(only(mine)), refusedAs('invalid-token'));
+    const both = createIdTokenVerifier({ issuer: ISSUER, tenantId: 't1', jwksUrl });
+    assert.equal((await firstValueFrom(both(mine))).uid, 'u1');
+    assert.equal((await firstValueFrom(both(page))).uid, 'u1');
+    await assert.rejects(firstValueFrom(both(account)), refusedAs('other-tenant'));
+  });
+
+  it('LAMBFORGE_AUTH takes the same JSON as the browser', () => {
+    assert.deepEqual(authConfigFromEnv({ LAMBFORGE_AUTH: JSON.stringify({ issuer: ISSUER, clientId: CLIENT }) }), { issuer: ISSUER });
+    assert.throws(() => authConfigFromEnv({ LAMBFORGE_AUTH: '{"issuer":"https://evil.example/x"}' }), /issuer is missing or wrong/);
+    assert.throws(() => authConfigFromEnv({ LAMBFORGE_AUTH: '{"issuer":""}' }));
+  });
+});
+
+/* ------------------------------------------------------------- browser */
+
+class Store {
+  data = new Map<string, string>();
+  getItem = (k: string) => this.data.get(k) ?? null;
+  setItem = (k: string, v: string) => void this.data.set(k, v);
+  removeItem = (k: string) => void this.data.delete(k);
+}
+
+const g = globalThis as unknown as Record<string, unknown>;
+let url: URL;
+let left: string[];
+let calls: Array<{ op: string; body: URLSearchParams }>;
+let answer: (op: string, body: URLSearchParams) => Promise<Response> | Response;
+let win: EventTarget;
+
+const open = (href: string) => {
+  url = new URL(href);
+};
+
+beforeEach(() => {
+  left = [];
+  calls = [];
+  open(`${SITE}/shop?x=1`);
+  win = new EventTarget();
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} });
+  g.window = win;
+  g.localStorage = new Store();
+  g.sessionStorage = new Store();
+  g.location = {
+    get href() { return url.href; },
+    get origin() { return url.origin; },
+    assign: (to: string) => left.push(to),
+    replace: (to: string) => left.push(to),
+  };
+  g.history = { replaceState: (_: unknown, __: string, to: string) => open(new URL(to, url).href) };
+  g.fetch = async (to: string, init: { body: string }) => {
+    const op = to.slice(ISSUER.length + 1);
+    const body = new URLSearchParams(init.body);
+    calls.push({ op, body });
+    return answer(op, body);
+  };
+});
+after(() => ['window', 'localStorage', 'sessionStorage', 'location', 'history'].forEach((k) => delete g[k]));
+
+const make = () => lambforgeSignIn({ issuer: ISSUER, clientId: CLIENT });
+
+const tokens = async (n: number, nonce?: string, seconds = 900, claims: Claims = {}) =>
+  new Response(
+    JSON.stringify({
+      access_token: `at-${n}`,
+      refresh_token: `rt-${n}`,
+      expires_in: seconds,
+      id_token: await sign({ email: 'мая@b.c', name: 'Мая', ...(nonce ? { nonce } : {}), ...claims }, { aud: CLIENT }),
+    }),
+  );
+
+/** the whole way: button -> page -> back in the app */
+const signedIn = async (seconds = 900) => {
+  await lastValueFrom(make().signIn(), { defaultValue: null });
+  const q = new URL(left.pop() as string).searchParams;
+  answer = () => tokens(1, q.get('nonce') as string, seconds);
+  open(`${SITE}/callback?code=c1&state=${q.get('state')}&iss=${encodeURIComponent(ISSUER)}`);
+  const auth = make();
+  const person = await firstValueFrom(auth.start());
+  return { auth, person, q };
+};
+
+describe('sign-in: browser', () => {
+  it('opens the page with PKCE, and finishes when it returns', async () => {
+    const { auth, person, q } = await signedIn();
+    assert.equal(q.get('redirect_uri'), `${SITE}/callback`);
+    assert.equal(q.get('code_challenge_method'), 'S256');
+    const verifier = calls[0].body.get('code_verifier') as string;
+    assert.equal(createHash('sha256').update(verifier).digest('base64url'), q.get('code_challenge'));
+    assert.equal(person?.name, 'Мая');
+    assert.ok(!url.href.includes('code='), 'the code left the address');
+    assert.deepEqual(left, [`${SITE}/shop?x=1`]); // back where the person was
+    assert.equal(await firstValueFrom(auth.token()), 'at-1');
+    assert.equal(calls.length, 1);
+  });
+
+  it('refuses an answer nobody here asked for, without a request', async () => {
+    open(`${SITE}/callback?code=stolen&state=x&iss=${encodeURIComponent(ISSUER)}`);
+    const auth = make();
+    await assert.rejects(firstValueFrom(auth.start()), (e: SignInError) => e.problem === 'not-this-sign-in');
+    assert.equal(await firstValueFrom(auth.person()), null);
+    assert.equal(calls.length, 0);
+  });
+
+  it('refuses the answer of another issuer, and a token with another nonce', async () => {
+    await lastValueFrom(make().signIn(), { defaultValue: null });
+    const state = new URL(left.pop() as string).searchParams.get('state');
+    open(`${SITE}/callback?code=c&state=${state}&iss=https://evil.example`);
+    await assert.rejects(firstValueFrom(make().start()), (e: SignInError) => e.problem === 'not-this-sign-in');
+    await lastValueFrom(make().signIn(), { defaultValue: null });
+    const again = new URL(left.pop() as string).searchParams.get('state');
+    answer = () => tokens(1, 'other');
+    open(`${SITE}/callback?code=c&state=${again}&iss=${encodeURIComponent(ISSUER)}`);
+    await assert.rejects(firstValueFrom(make().start()), (e: SignInError) => e.problem === 'not-this-sign-in');
+    assert.equal(await firstValueFrom(make().token()), null);
+  });
+
+  it('returnTo never leads to another site', async () => {
+    await lastValueFrom(make().signIn({ returnTo: 'https://evil.example/x' }), { defaultValue: null });
+    const kept = JSON.parse([...(g.sessionStorage as Store).data.values()][0]);
+    assert.equal(kept.returnTo, SITE);
+  });
+
+  it('renews an old token; a page reload keeps the person', async () => {
+    await signedIn(30); // under a minute left
+    open(`${SITE}/shop`);
+    answer = () => tokens(2);
+    const auth = make();
+    assert.equal((await firstValueFrom(auth.person()))?.uid, 'u1');
+    assert.equal(await firstValueFrom(auth.token()), 'at-2');
+    assert.equal(calls.at(-1)?.body.get('refresh_token'), 'rt-1');
+    assert.equal(await firstValueFrom(make().token()), 'at-2');
+    assert.equal(calls.length, 2);
+  });
+
+  it('two requests at once renew once', async () => {
+    const { auth } = await signedIn(30);
+    let queue: Promise<unknown> = Promise.resolve();
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { locks: { request: (_: string, fn: () => Promise<unknown>) => (queue = queue.then(fn)) } },
+    });
+    answer = () => tokens(2);
+    const got = await Promise.all([firstValueFrom(auth.token()), firstValueFrom(auth.token())]);
+    assert.deepEqual(got, ['at-2', 'at-2']);
+    assert.equal(calls.filter((c) => c.body.get('grant_type') === 'refresh_token').length, 1);
+  });
+
+  it('a person turned off is signed out; no connection keeps them in', async () => {
+    const { auth } = await signedIn(30);
+    answer = () => { throw new TypeError('offline'); };
+    await assert.rejects(firstValueFrom(auth.token()), (e: SignInError) => e.problem === 'unavailable');
+    answer = () => new Response('{"error":"slow_down"}', { status: 429 });
+    await assert.rejects(firstValueFrom(auth.token()), (e: SignInError) => e.problem === 'unavailable');
+    assert.equal((await firstValueFrom(auth.person()))?.uid, 'u1');
+    answer = () => new Response('{"error":"invalid_grant"}', { status: 400 });
+    assert.equal(await firstValueFrom(auth.token()), null);
+    assert.equal(await firstValueFrom(auth.person()), null);
+  });
+
+  it('sign-out ends it here, at Lambforge and in the other tabs', async () => {
+    const { auth } = await signedIn();
+    const seen: Array<string | null> = [];
+    const sub = make().person().subscribe((p) => seen.push(p?.uid ?? null));
+    answer = () => { throw new TypeError('offline'); };
+    await firstValueFrom(auth.signOut());
+    assert.deepEqual([calls.at(-1)?.op, calls.at(-1)?.body.get('token')], ['revoke', 'rt-1']);
+    win.dispatchEvent(Object.assign(new Event('storage'), { key: `lambforge-sign-in:${CLIENT}` }));
+    sub.unsubscribe();
+    assert.deepEqual(seen, ['u1', null]);
+    assert.equal(await firstValueFrom(auth.token()), null);
+  });
+
+  it('on a server nobody is signed in, and nothing breaks', async () => {
+    delete g.window;
+    assert.equal(await firstValueFrom(make().start()), null);
+  });
+});

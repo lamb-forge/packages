@@ -28,6 +28,9 @@
       "auth": [
         "dist/auth.d.ts"
       ],
+      "sign-in": [
+        "dist/sign-in.d.ts"
+      ],
       "auth-web": [
         "dist/auth-web.d.ts"
       ],
@@ -75,6 +78,10 @@
       "types": "./dist/auth.d.ts",
       "default": "./dist/auth.js"
     },
+    "./sign-in": {
+      "types": "./dist/sign-in.d.ts",
+      "default": "./dist/sign-in.js"
+    },
     "./auth-web": {
       "types": "./dist/auth-web.d.ts",
       "default": "./dist/auth-web.js"
@@ -105,7 +112,9 @@
     "mcp-connections.js",
     "mcp-connections.d.ts",
     "auth-firebase.js",
-    "auth-firebase.d.ts"
+    "auth-firebase.d.ts",
+    "sign-in.js",
+    "sign-in.d.ts"
   ],
   "repository": {
     "type": "git",
@@ -122,7 +131,8 @@
     "rxjs",
     "auth",
     "firebase",
-    "mcp"
+    "mcp",
+    "oidc"
   ],
   "publishConfig": {
     "access": "public"

@@ -37,3 +37,16 @@ export function authSettingsOf(input: LambforgeAuthSettings | string | null | un
   }
   return value;
 }
+
+/**
+ * The issuer of a project's sign-in page (plan 89), checked: https, or http on
+ * localhost, and exactly `<host>/p/<project id>`. The project id is what keeps
+ * projects apart: every issuer signs with the same Lambforge key.
+ */
+export function hostedIssuerOf(value: unknown): string {
+  const issuer = String(value ?? '').trim().replace(/\/+$/, '');
+  if (!/^(https:\/\/[a-z0-9.-]+(:\d+)?|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)\/p\/[a-f0-9]{24}$/.test(issuer)) {
+    throw new Error('Lambforge sign-in: issuer is missing or wrong - copy it from Project -> Auth -> Settings');
+  }
+  return issuer;
+}

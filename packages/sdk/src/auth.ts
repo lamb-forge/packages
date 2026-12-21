@@ -12,24 +12,32 @@
  * - `tenantId` unset: only people WITHOUT a tenant (every app's tenant is
  *   refused).
  *
+ * People who sign in on the project's page (`@lambforge/sdk/sign-in`, plan 89)
+ * bring an access token of the project's own issuer instead: set `issuer`.
+ *
  * No service account is needed: the public JWKS is enough.
  */
-import { createRemoteJWKSet, JWTPayload, jwtVerify } from 'jose';
+import { createRemoteJWKSet, decodeJwt, JWTPayload, jwtVerify } from 'jose';
 import { defer, Observable, throwError } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 
-import { authSettingsOf, FIREBASE_JWKS_URL, LAMBFORGE_ACCOUNTS_PROJECT, LambforgeAuthSettings } from './constants';
+import { authSettingsOf, hostedIssuerOf, FIREBASE_JWKS_URL, LAMBFORGE_ACCOUNTS_PROJECT, LambforgeAuthSettings } from './constants';
 
-export { authSettingsOf, FIREBASE_JWKS_URL, LAMBFORGE_ACCOUNTS_PROJECT };
+export { authSettingsOf, hostedIssuerOf, FIREBASE_JWKS_URL, LAMBFORGE_ACCOUNTS_PROJECT };
 export type { LambforgeAuthSettings };
 
 export interface LambforgeAuthConfig {
   /** Firebase project whose tokens are accepted (`aud` / `iss`); default
       the Lambforge accounts project. */
   projectId?: string;
-  /** The tenant whose people are accepted; unset = people without a tenant. */
+  /** The tenant whose people are accepted; unset = people without a tenant
+      (with `issuer` set: unset = no Firebase token at all). */
   tenantId?: string;
-  /** Default: Google's securetoken JWKS. Tests point it at their own keys. */
+  /** The issuer of the project's sign-in page: accept its access tokens.
+      With `tenantId` too, both kinds are accepted (while an app moves). */
+  issuer?: string;
+  /** Default: Google's securetoken JWKS, for the issuer `<issuer>/jwks.json`.
+      Tests point it at their own keys. */
   jwksUrl?: string;
 }
 
@@ -40,7 +48,8 @@ export interface LambforgeIdentity {
   emailVerified: boolean;
   name?: string;
   picture?: string;
-  /** The tenant the person belongs to (null = none). */
+  /** The tenant the person belongs to (null = none, or signed in on the
+      project's page: the issuer already names the project). */
   tenantId: string | null;
   /** `firebase.sign_in_provider` (google.com, password, custom...). */
   signInProvider?: string;
@@ -75,7 +84,8 @@ export const tenantAllowed = (firebase: unknown, expected?: string | null): bool
 
 /**
  * The config from the environment: `LAMBFORGE_AUTH` (the settings JSON of
- * Project -> Auth), or `FIREBASE_PROJECT_ID` (default: the Lambforge
+ * Project -> Auth: `tenantId`, or `issuer` of the sign-in page, or both), or
+ * `FIREBASE_PROJECT_ID` (default: the Lambforge
  * accounts project) + `FIREBASE_TENANT_ID`; `FIREBASE_JWKS_URL` for tests.
  */
 export function authConfigFromEnv(
@@ -83,8 +93,17 @@ export function authConfigFromEnv(
     .process?.env ?? {},
 ): LambforgeAuthConfig {
   const json = env.LAMBFORGE_AUTH?.trim();
-  const tenantId = json ? authSettingsOf(json).tenantId.trim() : env.FIREBASE_TENANT_ID?.trim();
   const jwksUrl = env.FIREBASE_JWKS_URL?.trim();
+  const page = json ? (JSON.parse(json) as { issuer?: string; tenantId?: string } | null) : null;
+  if (page?.issuer) {
+    const tenant = page.tenantId?.trim();
+    return {
+      issuer: hostedIssuerOf(page.issuer),
+      ...(tenant ? { projectId: LAMBFORGE_ACCOUNTS_PROJECT, tenantId: tenant } : {}),
+      ...(jwksUrl ? { jwksUrl } : {}),
+    };
+  }
+  const tenantId = json ? authSettingsOf(json).tenantId.trim() : env.FIREBASE_TENANT_ID?.trim();
   return {
     projectId: env.FIREBASE_PROJECT_ID?.trim() || LAMBFORGE_ACCOUNTS_PROJECT,
     ...(tenantId ? { tenantId } : {}),
@@ -128,21 +147,70 @@ export function identityOf(payload: JWTPayload, tenantId?: string | null): Lambf
 export function createIdTokenVerifier(
   config: LambforgeAuthConfig,
 ): (token: string) => Observable<LambforgeIdentity> {
-  const projectId = config?.projectId || LAMBFORGE_ACCOUNTS_PROJECT;
-  const jwks = createRemoteJWKSet(new URL(config.jwksUrl ?? FIREBASE_JWKS_URL));
+  if (!config?.issuer) return firebaseVerifier(config);
+  const issuer = hostedIssuerOf(config.issuer);
+  const page = pageVerifier(issuer, config.jwksUrl);
+  // `issuer` alone never opens the door to Firebase tokens: an unset tenant
+  // means every Lambforge account there
+  const firebase = config.tenantId ? firebaseVerifier(config) : null;
   return (token: string) =>
+    defer(() => (firebase && issuerClaim(token) !== issuer ? firebase(token) : page(token)));
+}
+
+/** Only to pick the check: the check itself verifies it. */
+const issuerClaim = (token: string): string | undefined => {
+  try {
+    return decodeJwt(token).iss;
+  } catch {
+    return undefined;
+  }
+};
+
+const refused = (e: Error) =>
+  throwError(() => new LambforgeAuthError(`Token refused: ${e?.message ?? 'invalid'}`, 'invalid-token'));
+
+function firebaseVerifier(config: LambforgeAuthConfig): (token: string) => Observable<LambforgeIdentity> {
+  const projectId = config?.projectId || LAMBFORGE_ACCOUNTS_PROJECT;
+  const jwks = createRemoteJWKSet(new URL(config?.jwksUrl ?? FIREBASE_JWKS_URL));
+  return (token) =>
     defer(() =>
       jwtVerify(token, jwks, {
         issuer: `https://securetoken.google.com/${projectId}`,
         audience: projectId,
       }),
     ).pipe(
-      catchError((e: Error) =>
-        throwError(() => new LambforgeAuthError(`Firebase token refused: ${e?.message ?? 'invalid'}`, 'invalid-token')),
-      ),
-      map(({ payload }) => identityOf(payload, config.tenantId)),
+      catchError(refused),
+      map(({ payload }) => identityOf(payload, config?.tenantId)),
     );
 }
+
+/** The access token of the project's sign-in page. The ID token is for the
+    browser app only (`aud` = the client id) and is refused here. */
+function pageVerifier(issuer: string, jwksUrl?: string): (token: string) => Observable<LambforgeIdentity> {
+  const jwks = createRemoteJWKSet(new URL(jwksUrl ?? `${issuer}/jwks.json`));
+  return (token) =>
+    defer(() => jwtVerify(token, jwks, { issuer, audience: issuer, typ: 'at+jwt', algorithms: ['RS256'] })).pipe(
+      catchError(refused),
+      map(({ payload }) => pageIdentityOf(payload)),
+    );
+}
+
+const pageIdentityOf = (payload: JWTPayload): LambforgeIdentity => {
+  if (!payload.sub) throw new LambforgeAuthError('Token without subject', 'no-subject');
+  const amr = payload['amr'];
+  const authTime = Number(payload['auth_time']);
+  return {
+    uid: payload.sub,
+    email: payload['email'] as string | undefined,
+    emailVerified: payload['email_verified'] === true,
+    name: payload['name'] as string | undefined,
+    picture: payload['picture'] as string | undefined,
+    tenantId: null,
+    signInProvider: payload['idp'] as string | undefined,
+    authTime: Number.isFinite(authTime) ? authTime : undefined,
+    secondFactor: Array.isArray(amr) && amr.includes('mfa'),
+  };
+};
 
 /** One-off check (a verifier per call - prefer `createIdTokenVerifier`). */
 export const verifyIdToken = (token: string, config: LambforgeAuthConfig): Observable<LambforgeIdentity> =>

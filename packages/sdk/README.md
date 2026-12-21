@@ -220,6 +220,39 @@ the Lambforge API, also answer `currentKey` (`{ keyId, projectId, role,
 scopes, agents, secret }`) - the sdk asks it once before the first call that
 needs the project (`sessions.create` does not).
 
+## Sign people in: the ready page (0.1.12)
+
+Your project has a sign-in page on `auth.lambforge.com` (Project -> Auth ->
+Settings -> Sign-in page). No Firebase package, no sign-in domain.
+
+```ts
+// browser
+import { lambforgeSignIn } from '@lambforge/sdk/sign-in';
+
+const auth = lambforgeSignIn({ issuer, clientId }); // both shown in Settings; not secrets
+auth.person().subscribe((person) => person?.email);  // live; also finishes a sign-in
+auth.signIn().subscribe();                           // the button
+auth.token().subscribe((token) => fetch('/api/me', { headers: { authorization: `Bearer ${token}` } }));
+auth.signOut().subscribe();
+```
+
+```ts
+// server: LAMBFORGE_AUTH='{"issuer":"https://auth.lambforge.com/p/<project id>"}'
+import { authConfigFromEnv, createIdTokenVerifier } from '@lambforge/sdk/auth';
+
+const verify = createIdTokenVerifier(authConfigFromEnv());
+verify(token).subscribe((person) => person.uid); // email, emailVerified, name, secondFactor
+```
+
+- The page returns to `<your site>/callback`; another address: `redirectUri`. It
+  must be registered in Settings and your site must load your app there.
+- `auth.start()` errors with a `SignInError` (`error.problem`:
+  `not-this-sign-in`, `expired`, `refused`, `unavailable`); `person()` never errors.
+- `signIn({ returnTo })` = where on your site to land afterwards.
+- `remember: 'tab'` forgets the person when the tab closes.
+- `{ issuer, tenantId }` on the server accepts both this page's tokens and the
+  Firebase ones below, while an app moves.
+
 ## Lambforge Auth: your project's own users
 
 With Lambforge Auth (Project -> Auth, every plan after Free) your app's people
