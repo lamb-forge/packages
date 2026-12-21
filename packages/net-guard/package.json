@@ -1,6 +1,6 @@
 {
   "name": "@lambforge/net-guard",
-  "version": "0.0.1",
+  "version": "0.0.11",
   "description": "SSRF guard for Node: refuse private, loopback, link-local and cloud-metadata targets in every spelling (IPv4 / IPv6 / mapped / NAT64 / 6to4), DNS-rebinding-safe lookup, http agents, a capped request and a fetch - no dependencies",
   "license": "MIT",
   "main": "dist/index.js",
