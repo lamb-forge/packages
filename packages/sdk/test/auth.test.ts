@@ -130,6 +130,31 @@ describe('auth-helpers', () => {
     assert.equal(written['__/auth/handler/index.html'], '<script src="/__/auth/handler.js"></script>');
     assert.deepEqual(JSON.parse(written[AUTH_INIT_FILE]), { projectId: 'demo', apiKey: 'k' });
   });
+  it('McpConnectionsApi reads the answer before the request ends (no abort on completion)', async () => {
+    const f = (async (_url: string, init: RequestInit) => {
+      const signal = init.signal as AbortSignal;
+      return {
+        status: 200,
+        text: () =>
+          new Promise<string>((resolve, reject) =>
+            setTimeout(() => (signal?.aborted ? reject(new Error('The user aborted a request.')) : resolve('{"data":{"myMcpConnections":[]}}')), 5),
+          ),
+      } as unknown as Response;
+    }) as unknown as typeof fetch;
+    const api = new McpConnectionsApi({ projectId: 'p', lambda: 'mcp', idToken: () => 't', fetch: f });
+    assert.deepEqual(await firstValueFrom(api.list()), []);
+  });
+  it('helpers: the app webConfig wins over Hosting init.json', async () => {
+    const written: Record<string, string> = {};
+    const fakeFetch = (async (url: string) =>
+      url.endsWith('init.json')
+        ? new Response(JSON.stringify({ projectId: 'demo', apiKey: 'k', authDomain: 'demo.firebaseapp.com' }))
+        : new Response('js')) as typeof fetch;
+    await firstValueFrom(
+      writeAuthHelpers$('dist', { project: 'demo', fetch: fakeFetch, webConfig: { authDomain: 'app.example.com' }, write: (f, b) => (written[f] = String(b)) }),
+    );
+    assert.deepEqual(JSON.parse(written[AUTH_INIT_FILE]), { projectId: 'demo', apiKey: 'k', authDomain: 'app.example.com' });
+  });
   it('McpConnectionsApi: network, non-JSON and empty answers are McpConnectionsError unavailable; signed out = invalid-token', async () => {
     const api = (f: typeof fetch, token: string | null = 't') =>
       new McpConnectionsApi({ projectId: 'p', lambda: 'mcp', idToken: () => token, fetch: f });

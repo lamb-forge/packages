@@ -218,26 +218,36 @@ export class McpConnectionsApi {
     return this.#token$().pipe(
       switchMap((idToken) => {
         if (!idToken) return throwError(() => new McpConnectionsError('mcp-invalid-id-token: not signed in'));
-        // unsubscribing aborts the request
-        return new Observable<Response>((subscriber) => {
+        // unsubscribing before the answer is read aborts the request; the
+        // body is read before completing (completing first aborted it)
+        return new Observable<{ res: Response; text: string }>((subscriber) => {
           const abort = typeof AbortController === 'function' ? new AbortController() : null;
+          let done = false;
           fetchImpl(graphqlUrl(this.#options.url ?? DEFAULT_URL), {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ query: MCP_CONNECTION_DOCS[field], variables: { ...variables, idToken } }),
             signal: abort?.signal,
-          }).then(
-            (res) => {
-              subscriber.next(res);
-              subscriber.complete();
-            },
-            (e) => subscriber.error(unavailable(e?.name === 'AbortError' ? 'aborted' : 'network')),
-          );
-          return () => abort?.abort();
+          })
+            .then((res) => res.text().then((text) => ({ res, text })))
+            .then(
+              (answer) => {
+                done = true;
+                subscriber.next(answer);
+                subscriber.complete();
+              },
+              (e) => {
+                done = true;
+                subscriber.error(unavailable(e?.name === 'AbortError' ? 'aborted' : 'network'));
+              },
+            );
+          return () => {
+            if (!done) abort?.abort();
+          };
         });
       }),
-      switchMap((res) =>
-        defer(() => res.text()).pipe(
+      switchMap(({ res, text }) =>
+        of(text).pipe(
           map((text) => {
             try {
               return JSON.parse(text) as {

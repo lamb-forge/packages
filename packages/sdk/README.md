@@ -289,6 +289,8 @@ signInWithGoogle(auth).subscribe();
 idToken(auth).subscribe((token) => fetch('/api/me', { headers: { authorization: `Bearer ${token}` } }));
 
 // server: env LAMBFORGE_AUTH='{"tenantId":"myapp-x7k2q"}'
+// people from your server (0.1.10): lf.auth.createUser / updateUser / setPassword /
+// getUserByEmail / customToken; a refusal has error.problem (user-exists, user-not-found, ...)
 import { authConfigFromEnv, createIdTokenVerifier } from '@lambforge/sdk/auth';
 const verify = createIdTokenVerifier(authConfigFromEnv());
 verify(token).subscribe((person) => person.uid);

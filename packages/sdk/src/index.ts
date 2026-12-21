@@ -1,8 +1,16 @@
 export { AgentsApi, EmbeddingsApi, SessionsApi } from './agents';
 export { AiApi } from './ai';
 export { BillingApi } from './billing';
-export { AuthUsersApi } from './auth-users';
-export type { AuthCustomToken, AuthStatus, AuthUser, AuthUserPage, NewAuthUser } from './auth-users';
+export { AuthUsersApi, authProblemOf } from './auth-users';
+export type {
+  AuthCustomToken,
+  AuthProblem,
+  AuthStatus,
+  AuthUser,
+  AuthUserChanges,
+  AuthUserPage,
+  NewAuthUser,
+} from './auth-users';
 export { LambforgeClient, LambforgeOptions } from './client';
 export { errorFromGraphQL, hintFor, LambforgeError, SDK_ERROR_HINTS, SdkErrorCode } from './errors';
 export { DEFAULT_URL, FetchLike } from './http';

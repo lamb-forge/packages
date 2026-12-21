@@ -76,4 +76,6 @@ export const AUTH_USER_DOCS = {
   customToken: `mutation ($projectId: String!, $uid: String!, $claims: JSON) { createProjectAuthCustomToken(projectId: $projectId, uid: $uid, claims: $claims) { token tenantId } }`,
   setDisabled: `mutation ($projectId: String!, $uid: String!, $disabled: Boolean!) { setProjectAuthUserDisabled(projectId: $projectId, uid: $uid, disabled: $disabled) { ${AUTH_USER} } }`,
   remove: `mutation ($projectId: String!, $uid: String!) { deleteProjectAuthUser(projectId: $projectId, uid: $uid) }`,
+  update: `mutation ($projectId: String!, $uid: String!, $email: String, $password: String, $displayName: String, $emailVerified: Boolean) { updateProjectAuthUser(projectId: $projectId, uid: $uid, email: $email, password: $password, displayName: $displayName, emailVerified: $emailVerified) { ${AUTH_USER} } }`,
+  byEmail: `query ($projectId: String!, $email: String!) { projectAuthUserByEmail(projectId: $projectId, email: $email) { ${AUTH_USER} } }`,
 };

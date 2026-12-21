@@ -149,5 +149,3 @@ export const verifyIdToken = (token: string, config: LambforgeAuthConfig): Obser
   createIdTokenVerifier(config)(token);
 
 // The server side of the project's people (API key, scope auth:users).
-export { AuthUsersApi } from './auth-users';
-export type { AuthCustomToken, AuthStatus, AuthUser, AuthUserPage, NewAuthUser } from './auth-users';

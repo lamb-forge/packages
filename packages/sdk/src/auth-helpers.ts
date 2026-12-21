@@ -103,6 +103,11 @@ export function writeAuthHelpers$(dist: string, options: AuthHelpersOptions = {}
       get$(AUTH_INIT_FILE).pipe(
         switchMap((res) => (res.ok ? defer(() => res.text()).pipe(map((text) => ({ text, hosting: true }))) : [{ text: JSON.stringify({ projectId: project, ...definedOnly(options.webConfig) }), hosting: false }])),
         map(({ text, hosting }) => {
+          // the app's own authDomain etc. win over Hosting's (which names
+          // <project>.firebaseapp.com)
+          if (hosting && options.webConfig) {
+            text = JSON.stringify({ ...JSON.parse(text), ...definedOnly(options.webConfig) }, null, 2);
+          }
           write(AUTH_INIT_FILE, text);
           return { project, files: [...files, AUTH_INIT_FILE], initFromHosting: hosting };
         }),
