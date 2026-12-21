@@ -162,6 +162,7 @@ describe('sign-in: browser', () => {
     const { auth, person, q } = await signedIn();
     assert.equal(q.get('redirect_uri'), `${SITE}/callback`);
     assert.equal(q.get('code_challenge_method'), 'S256');
+    assert.equal(q.get('acr_values'), null);
     const verifier = calls[0].body.get('code_verifier') as string;
     assert.equal(createHash('sha256').update(verifier).digest('base64url'), q.get('code_challenge'));
     assert.equal(person?.name, 'Мая');
@@ -169,6 +170,11 @@ describe('sign-in: browser', () => {
     assert.deepEqual(left, [`${SITE}/shop?x=1`]); // back where the person was
     assert.equal(await firstValueFrom(auth.token()), 'at-1');
     assert.equal(calls.length, 1);
+  });
+
+  it('asks the page for two steps when the app needs them', async () => {
+    await lastValueFrom(make().signIn({ twoSteps: true }), { defaultValue: null });
+    assert.equal(new URL(left.pop() as string).searchParams.get('acr_values'), 'mfa');
   });
 
   it('refuses an answer nobody here asked for, without a request', async () => {

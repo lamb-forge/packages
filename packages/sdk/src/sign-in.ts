@@ -153,8 +153,10 @@ export class LambforgeSignIn {
   /**
    * Opens the sign-in page. `returnTo` = the address of YOUR site to show
    * afterwards (default: the current one). The browser leaves this page.
+   * `twoSteps`: a code from an authenticator app as well; the page helps a
+   * person who has none to add it (AI connections need such a sign-in).
    */
-  signIn(options: { returnTo?: string } = {}): Observable<never> {
+  signIn(options: { returnTo?: string; twoSteps?: boolean } = {}): Observable<never> {
     return defer(() => {
       const back = new URL(options.returnTo ?? location.href, location.href);
       const started: Started = {
@@ -177,6 +179,7 @@ export class LambforgeSignIn {
               nonce: started.nonce,
               code_challenge: base64url(new Uint8Array(hash)),
               code_challenge_method: 'S256',
+              ...(options.twoSteps ? { acr_values: 'mfa' } : {}),
             })}`,
           ),
         ),

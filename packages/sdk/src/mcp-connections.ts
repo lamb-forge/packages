@@ -4,10 +4,11 @@
  * the OAuth clients they approved (claude.ai, Claude Desktop, Claude Code).
  * Powers an app's "AI connections" page and its `/connect` consent page.
  *
- * Browser-safe: no API key. The person's Firebase ID token (Lambforge Auth,
- * or the accounts project) goes as the `idToken` argument, never as an
- * Authorization header. Approving needs a fresh sign-in with a second
- * factor (refusals `fresh-sign-in`, `two-step`).
+ * Browser-safe: no API key. The person's token - `auth.token()` of
+ * `@lambforge/sdk/sign-in`, or a Firebase ID token - goes as the `idToken`
+ * argument, never as an Authorization header. Approving needs a fresh sign-in with a second
+ * factor (refusals `fresh-sign-in`, `two-step`): with the sign-in page,
+ * `auth.signIn({ twoSteps: true, returnTo: location.href })`.
  */
 import { defer, from, Observable, of, throwError } from 'rxjs';
 import { map, switchMap, take } from 'rxjs/operators';
@@ -151,7 +152,8 @@ export interface McpConnectionsOptions {
   /** Your MCP server on Lambforge: its project and lambda name. */
   projectId: string;
   lambda: string;
-  /** The person's current Firebase ID token (taken once per call); null /
+  /** The person's current token: `auth.token()` of the sign-in page, or a
+      Firebase ID token (taken once per call); null /
       empty = signed out (the call fails with problem `invalid-token`). */
   idToken: () => Observable<string | null> | Promise<string | null> | string | null;
   /** default https://api.lambforge.com */

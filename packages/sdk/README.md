@@ -249,6 +249,8 @@ verify(token).subscribe((person) => person.uid); // email, emailVerified, name, 
 - `auth.start()` errors with a `SignInError` (`error.problem`:
   `not-this-sign-in`, `expired`, `refused`, `unavailable`); `person()` never errors.
 - `signIn({ returnTo })` = where on your site to land afterwards.
+- `signIn({ twoSteps: true })` (0.1.13) = with a code from an authenticator app;
+  the page helps a person who has none to add it. `person.secondFactor` says so.
 - `remember: 'tab'` forgets the person when the tab closes.
 - `{ issuer, tenantId }` on the server accepts both this page's tokens and the
   Firebase ones below, while an app moves.
@@ -301,13 +303,18 @@ AI connections - the signed-in person's connections to your MCP server
 ```ts
 import { McpConnectionsApi } from '@lambforge/sdk/mcp-connections';
 
-const connections = new McpConnectionsApi({ projectId, lambda: 'mcp', idToken: () => auth.currentUser!.getIdToken() });
+// auth = lambforgeSignIn(...); with Firebase: idToken: () => auth.currentUser!.getIdToken()
+const connections = new McpConnectionsApi({ projectId, lambda: 'mcp', idToken: () => auth.token() });
 connections.list().subscribe(console.log);
 connections.approve(requestId, 'READ').subscribe((url) => location.assign(url));
 ```
 
-Approving needs a fresh sign-in with a second factor (`error.problem`:
-`fresh-sign-in`, `two-step`).
+Approving needs a fresh sign-in with a second factor. On `error.problem`
+`fresh-sign-in` or `two-step` send the person to the page and back:
+`auth.signIn({ twoSteps: true, returnTo: location.href }).subscribe()`.
+
+Your MCP server gets the person's tenant token from Lambforge, so its check
+needs the tenant too: `LAMBFORGE_AUTH='{"issuer":"...","tenantId":"..."}'`.
 
 ### Quick start (0.1.9): one JSON
 
