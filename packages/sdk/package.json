@@ -24,6 +24,18 @@
       ],
       "testing": [
         "dist/testing.d.ts"
+      ],
+      "auth": [
+        "dist/auth.d.ts"
+      ],
+      "auth-web": [
+        "dist/auth-web.d.ts"
+      ],
+      "auth-helpers": [
+        "dist/auth-helpers.d.ts"
+      ],
+      "mcp-connections": [
+        "dist/mcp-connections.d.ts"
       ]
     }
   },
@@ -55,11 +67,28 @@
     "./testing": {
       "types": "./dist/testing.d.ts",
       "default": "./dist/testing.js"
+    },
+    "./auth": {
+      "types": "./dist/auth.d.ts",
+      "default": "./dist/auth.js"
+    },
+    "./auth-web": {
+      "types": "./dist/auth-web.d.ts",
+      "default": "./dist/auth-web.js"
+    },
+    "./auth-helpers": {
+      "types": "./dist/auth-helpers.d.ts",
+      "default": "./dist/auth-helpers.js"
+    },
+    "./mcp-connections": {
+      "types": "./dist/mcp-connections.d.ts",
+      "default": "./dist/mcp-connections.js"
     }
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "bin"
   ],
   "repository": {
     "type": "git",
@@ -73,7 +102,10 @@
     "billing",
     "webhooks",
     "ai-agent",
-    "rxjs"
+    "rxjs",
+    "auth",
+    "firebase",
+    "mcp"
   ],
   "publishConfig": {
     "access": "public"
@@ -88,6 +120,10 @@
   },
   "dependencies": {
     "@lambforge/agents": "^0.0.13",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "jose": "^5.10.0"
+  },
+  "bin": {
+    "lambforge-auth-helpers": "bin/lambforge-auth-helpers.js"
   }
 }

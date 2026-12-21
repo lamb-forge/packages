@@ -13,3 +13,4 @@ Living docs, one per feature (what is true now). History:
 - [webhook-integrations](webhook-integrations.md) - slice: webhook kind (Slack, Mattermost) and integration options in the SDK types (graphql-server plan 83)
 - [price-agreements](price-agreements.md) - slice: `@lambforge/sdk` bill returns the agreed discount (plan 81); canonical in graphql-server
 - [net-guard-package](net-guard-package.md) - `@lambforge/net-guard`: SSRF / private-address guard shared by every Lambforge service (public, no dependencies)
+| [lambforge-auth](lambforge-auth.md) | Lambforge Auth in the SDK (plan 88) |
