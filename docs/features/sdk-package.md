@@ -90,5 +90,4 @@ event: `LambdaDeployEventData` for `lambda.build.*` / `lambda.deploy.*`,
 No built `.js` or `.d.ts` is committed. `npm run build` makes `dist/` and then
 `scripts/root-entries.ts` writes the one-line files next to `package.json`
 (`auth.js`, `sign-in.js`, ...) for bundlers that ignore `exports`; which ones is
-the `files` list of `package.json`. The command `lambforge-auth-helpers` is
-`src/auth-helpers-cli.ts`.
+the `files` list of `package.json`.
