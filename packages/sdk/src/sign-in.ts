@@ -46,6 +46,8 @@ export interface SignedInPerson {
   provider?: string;
   /** Two steps were used for this sign-in. */
   secondFactor: boolean;
+  /** When the account was made (ms), if the page says so. */
+  createdAt?: number;
 }
 
 /**
@@ -128,6 +130,7 @@ const personOf = (c: Record<string, unknown>): SignedInPerson => ({
   picture: text(c['picture']),
   provider: text(c['idp']),
   secondFactor: Array.isArray(c['amr']) && c['amr'].includes('mfa'),
+  ...(Number(c['account_created_at']) ? { createdAt: Number(c['account_created_at']) * 1000 } : {}),
 });
 
 const parsed = <T>(json: string | null): T | null => {

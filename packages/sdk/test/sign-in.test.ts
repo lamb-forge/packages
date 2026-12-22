@@ -164,7 +164,7 @@ const tokens = async (n: number, nonce?: string, seconds = 900, claims: Claims =
       access_token: `at-${n}`,
       refresh_token: `rt-${n}`,
       expires_in: seconds,
-      id_token: await sign({ email: 'мая@b.c', name: 'Мая', ...(nonce ? { nonce } : {}), ...claims }, { aud: CLIENT }),
+      id_token: await sign({ email: 'мая@b.c', name: 'Мая', account_created_at: 1700000000, ...(nonce ? { nonce } : {}), ...claims }, { aud: CLIENT }),
     }),
   );
 
@@ -232,6 +232,7 @@ describe('sign-in: browser', () => {
     answer = () => tokens(2);
     const auth = make();
     assert.equal((await firstValueFrom(auth.person()))?.uid, 'u1');
+    assert.equal((await firstValueFrom(auth.person()))?.createdAt, 1700000000000);
     assert.equal(await firstValueFrom(auth.token()), 'at-2');
     assert.equal(calls.at(-1)?.body.get('refresh_token'), 'rt-1');
     assert.equal(await firstValueFrom(make().token()), 'at-2');
