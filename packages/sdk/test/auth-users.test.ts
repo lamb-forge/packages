@@ -29,21 +29,20 @@ describe('lf.auth - Lambforge Auth people (scope auth:users)', () => {
     for (const q of Object.values(AUTH_USER_DOCS)) assert.match(q, /\(\$projectId: String!/);
   });
 
-  it('createUser sends the key project, never a tenant', async () => {
+  it('createUser sends the project of the key', async () => {
     const { lf, calls } = lfWith(() => data('createProjectAuthUser', { uid: 'u1' }));
     const user = await lastValueFrom(lf.auth.createUser({ email: 'a@b.co', password: 'longenough', displayName: 'A' }));
     assert.equal(user.uid, 'u1');
     const [call] = work(calls);
     assert.deepEqual(call.variables, { projectId: 'p1', email: 'a@b.co', password: 'longenough', displayName: 'A' });
-    assert.doesNotMatch(call.query, /tenant/i);
   });
 
-  it('customToken passes claims; bad uids are refused before any call', async () => {
-    const { lf, calls } = lfWith(() => data('createProjectAuthCustomToken', { token: 't', tenantId: 'mathira-awjsb' }));
-    assert.deepEqual(await lastValueFrom(lf.auth.customToken('student_1', { role: 'student' })), { token: 't', tenantId: 'mathira-awjsb' });
-    assert.deepEqual(work(calls)[0].variables, { projectId: 'p1', uid: 'student_1', claims: { role: 'student' } });
+  it('signInToken: one sign-in for a person; bad uids are refused before any call', async () => {
+    const { lf, calls } = lfWith(() => data('createProjectAuthCustomToken', { token: 't' }));
+    assert.equal(await lastValueFrom(lf.auth.signInToken('student_1')), 't');
+    assert.deepEqual(work(calls)[0].variables, { projectId: 'p1', uid: 'student_1' });
     const before = calls.length;
-    await assert.rejects(lastValueFrom(lf.auth.customToken('../x')), (e: LambforgeError) => e.code === 'bad-request');
+    await assert.rejects(lastValueFrom(lf.auth.signInToken('../x')), (e: LambforgeError) => e.code === 'bad-request');
     await assert.rejects(lastValueFrom(lf.auth.createUser({ email: '', password: '' })), (e: LambforgeError) => e.code === 'bad-request');
     assert.equal(calls.length, before);
   });

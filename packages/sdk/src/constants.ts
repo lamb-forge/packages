@@ -1,42 +1,7 @@
 /** Dependency-free constants (no jose, no @lambforge/agents), so the
-    browser entries (auth-web, mcp-connections) stay small. */
-
-/** Lambforge's accounts project: every Lambforge Auth tenant lives here. */
-export const LAMBFORGE_ACCOUNTS_PROJECT = 'graphql-server-9e3db';
-
-/** Google's public keys for Firebase ID tokens. */
-export const FIREBASE_JWKS_URL =
-  'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+    browser entries (sign-in, mcp-connections) stay small. */
 
 export const LAMBFORGE_API_URL = 'https://api.lambforge.com';
-
-/** The accounts project's public web settings (ship in every browser app). */
-export const LAMBFORGE_WEB_API_KEY = 'AIzaSyBIVE_Fj_cWeqM3_UcY0waucHfdj4ENf3U';
-export const LAMBFORGE_WEB_APP_ID = '1:962894804196:web:ced2957e403596c1a728f1';
-/** Where Google sign-in returns when the app has no host of its own. */
-export const LAMBFORGE_AUTH_DOMAIN = 'lambforge.com';
-
-/**
- * Everything an app needs - the JSON Project -> Auth shows:
- *   { "tenantId": "myapp-x7k2q", "authDomain": "myapp.lambforge.app" }
- */
-export interface LambforgeAuthSettings {
-  /** The project's tenant (Project -> Auth). */
-  tenantId: string;
-  /** The host Google sign-in returns to (default lambforge.com). */
-  authDomain?: string;
-  /** How Google sign-in opens (default popup). */
-  signIn?: 'popup' | 'redirect';
-}
-
-/** Settings from an object or its JSON text (e.g. env LAMBFORGE_AUTH). */
-export function authSettingsOf(input: LambforgeAuthSettings | string | null | undefined): LambforgeAuthSettings {
-  const value = typeof input === 'string' ? (JSON.parse(input) as LambforgeAuthSettings) : input;
-  if (!value || typeof value.tenantId !== 'string' || !value.tenantId.trim()) {
-    throw new Error('Lambforge Auth: tenantId is missing - copy the settings from Project -> Auth');
-  }
-  return value;
-}
 
 /**
  * The issuer of a project's sign-in page (plan 89), checked: https, or http on

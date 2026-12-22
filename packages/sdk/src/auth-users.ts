@@ -1,21 +1,15 @@
 /**
  * Lambforge Auth from your server: your project's own people, with ONE
- * project API key (`lfk_...`) holding the scope `auth:users`. No Google or
- * Firebase credential in your app - the project's tenant is known to
- * Lambforge, never passed in. Every method returns a cold Observable.
+ * project API key (`lfk_...`) holding the scope `auth:users`. The key knows
+ * its project, so it only ever reaches that project's people. Every method
+ * returns a cold Observable.
  *
  *   const lf = new Lambforge({ apiKey: process.env.LAMBFORGE_API_KEY });
  *   lf.auth.createUser({ email, password, displayName })      // -> AuthUser
- *   lf.auth.customToken(uid, { role: 'student' })             // -> { token, tenantId }
- *
- * People kept at Lambforge: the token is one sign-in for
- * `lambforgeSignIn(...).signInWithToken(token)` (works once, 5 minutes, no
- * claims of your own). People still at Firebase: it signs in with
- * `signInWithCustomToken` on an auth whose `tenantId` is the returned tenantId
- * (valid 1 hour).
+ *   lf.auth.signInToken(uid)                                  // -> one sign-in, for auth.signInWithToken(token)
  */
 import { Observable, throwError } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { catchError, map } from 'rxjs/operators';
 
 import { given, LambforgeClient } from './client';
 import { AUTH_USER_DOCS } from './documents';
@@ -25,9 +19,6 @@ export interface AuthStatus {
   /** the plan includes Lambforge Auth */
   allowed: boolean;
   enabled: boolean;
-  /** use it as FIREBASE_TENANT_ID / auth.tenantId */
-  tenantId: string | null;
-  adopted: boolean;
 }
 
 export interface AuthUser {
@@ -57,11 +48,6 @@ export interface NewAuthUser {
   displayName?: string;
   /** your own id (1-128 of A-Z a-z 0-9 - _); default: generated */
   uid?: string;
-}
-
-export interface AuthCustomToken {
-  token: string;
-  tenantId: string;
 }
 
 export interface AuthUserChanges {
@@ -117,7 +103,7 @@ const UID = /^[A-Za-z0-9_-]{1,128}$/;
 export class AuthUsersApi {
   constructor(private readonly client: LambforgeClient) {}
 
-  /** Is Lambforge Auth on for the project, and its tenant id. */
+  /** Is Lambforge Auth in the plan, and on for the project. */
   status(): Observable<AuthStatus> {
     return withProblem(this.client.project$(AUTH_USER_DOCS.status, {}, 'projectAuth'));
   }
@@ -148,19 +134,17 @@ export class AuthUsersApi {
   }
 
   /**
-   * A sign-in token for `uid`. People kept at Lambforge: an existing person,
-   * no claims. At Firebase: created on first sign-in if new, with your own
-   * claims (no reserved names, at most 900 bytes as JSON).
+   * One sign-in for an existing person without the page: give it to
+   * `lambforgeSignIn(...).signInWithToken(token)`. Works once, for 5 minutes,
+   * and never counts as two steps.
    */
-  customToken(uid: string, claims?: Record<string, unknown>): Observable<AuthCustomToken> {
+  signInToken(uid: string): Observable<string> {
     if (!UID.test(String(uid ?? ''))) {
-      return this.client.refuse('auth.customToken: uid must be 1-128 of A-Z a-z 0-9 - _');
+      return this.client.refuse('auth.signInToken: uid must be 1-128 of A-Z a-z 0-9 - _');
     }
-    return withProblem(this.client.project$(
-      AUTH_USER_DOCS.customToken,
-      given({ uid, claims }),
-      'createProjectAuthCustomToken',
-    ));
+    return withProblem(
+      this.client.project$<{ token: string }>(AUTH_USER_DOCS.signInToken, { uid }, 'createProjectAuthCustomToken'),
+    ).pipe(map(({ token }) => token));
   }
 
   /** Disable (also ends the person's sessions) or enable a person. */

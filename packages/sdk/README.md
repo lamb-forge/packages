@@ -220,157 +220,137 @@ the Lambforge API, also answer `currentKey` (`{ keyId, projectId, role,
 scopes, agents, secret }`) - the sdk asks it once before the first call that
 needs the project (`sessions.create` does not).
 
-## Sign people in: the ready page (0.1.12)
+## Sign people in
 
-Your project has a sign-in page on `auth.lambforge.com` (Project -> Auth ->
-Settings -> Sign-in page). No Firebase package, no sign-in domain.
+Your app sends people to your project's sign-in page on `auth.lambforge.com` and
+gets them back signed in: Google, e-mail and password, passkeys, two steps. There
+is no other package to install and no secret in the browser.
+
+**1. Turn it on.** Project -> Auth -> turn on, then Settings -> Sign-in page. Add
+your return address, for example `https://app.example.com/callback`. The page shows
+your `issuer` and `clientId`. Neither is a secret.
+
+**2. The browser.**
 
 ```ts
-// browser
 import { lambforgeSignIn } from '@lambforge/sdk/sign-in';
 
-const auth = lambforgeSignIn({ issuer, clientId }); // both shown in Settings; not secrets
-auth.person().subscribe((person) => person?.email);  // live; also finishes a sign-in
-auth.signIn().subscribe();                           // the button
-auth.token().subscribe((token) => fetch('/api/me', { headers: { authorization: `Bearer ${token}` } }));
-auth.signOut().subscribe();
+const auth = lambforgeSignIn({
+  issuer: 'https://auth.lambforge.com/p/<project id>',
+  clientId: '<client id>',
+});
+
+auth.person().subscribe((person) => person?.email); // who is signed in, live
+auth.signIn().subscribe();                          // the "Sign in" button
+auth.signOut().subscribe();                         // the "Sign out" button
+auth.token().subscribe((token) =>                   // call your API as the person
+  fetch('/api/me', { headers: { authorization: `Bearer ${token}` } }),
+);
 ```
 
-```ts
-// server: LAMBFORGE_AUTH='{"issuer":"https://auth.lambforge.com/p/<project id>"}'
-import { authConfigFromEnv, createIdTokenVerifier } from '@lambforge/sdk/auth';
+Your site must load your app at the return address: `person()` finishes the sign-in
+there and takes the person back to the page they came from.
 
-const verify = createIdTokenVerifier(authConfigFromEnv());
-verify(token).subscribe((person) => person.uid); // email, emailVerified, name, secondFactor
-```
-
-- The page returns to `<your site>/callback`; another address: `redirectUri`. It
-  must be registered in Settings and your site must load your app there.
-- `auth.start()` errors with a `SignInError` (`error.problem`:
-  `not-this-sign-in`, `expired`, `refused`, `unavailable`); `person()` never errors.
-- Your server can sign somebody in without the page (a one-time code of a
-  teacher, an account it has just made): `lf.auth.customToken(uid)` there,
-  `auth.signInWithToken(token)` here. It works once, for 5 minutes, and never
-  counts as two steps. Needs your people kept at Lambforge.
-- Several people in one browser: one `lambforgeSignIn({ ..., slot: 'second' })`
-  for each. Open the return address with the slot the sign-in was started in.
-- `auth.refresh()` after a change (a confirmed e-mail, a new name).
-- `signIn({ returnTo })` = where on your site to land afterwards.
-- `signIn({ twoSteps: true })` (0.1.13) = with a code from an authenticator app;
-  the page helps a person who has none to add it. `person.secondFactor` says so.
-- `remember: 'tab'` forgets the person when the tab closes.
-- Lambforge's own apps (one account for all of them): `issuer` is
-  `https://auth.lambforge.com` and `clientId` the app's name, on the server too
-  (`{ issuer, clientId }`: a token of one app opens no other). `signIn({ choose })` asks which
-  account, `signIn({ again })` asks for the password, `signInWithDevice({ requestId, secret })`
-  finishes a QR sign-in, `person.sessionId` tells the sessions of two apps apart.
-- `{ issuer, tenantId }` on the server accepts both this page's tokens and the
-  Firebase ones below, while an app moves.
-
-## Lambforge Auth: your project's own users
-
-With Lambforge Auth (Project -> Auth, every plan after Free) your app's people
-live in a **tenant** of the Lambforge accounts project: Google, e-mail and
-two-step sign-in, kept by Lambforge. The token checks always look at the
-tenant: a token of another app's tenant is refused.
-
-Server - check a person's ID token (no service account needed):
+**3. The server.** Set `LAMBFORGE_AUTH` to
+`{"issuer":"https://auth.lambforge.com/p/<project id>"}`.
 
 ```ts
-import { authConfigFromEnv, createIdTokenVerifier } from '@lambforge/sdk/auth';
+import { authConfigFromEnv, createTokenVerifier } from '@lambforge/sdk/auth';
 
-// FIREBASE_TENANT_ID = your tenant (Project -> Auth); FIREBASE_PROJECT_ID defaults to the Lambforge accounts project
-const verify = createIdTokenVerifier(authConfigFromEnv());
-verify(idToken).subscribe({
-  next: (person) => console.log(person.uid, person.email, person.secondFactor),
-  error: (e) => console.log(e.code), // 'invalid-token' | 'no-subject' | 'other-tenant'
+const verify = createTokenVerifier(authConfigFromEnv()); // once, not per request
+
+verify(token).subscribe({
+  next: (person) => person.uid, // email, emailVerified, name, picture, secondFactor
+  error: (e) => e.code,         // 'invalid-token' | 'no-subject' -> answer 401
 });
 ```
 
-Browser - point Firebase at your tenant:
+That is all of it. The rest is for when you need it.
 
-```ts
-import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { applyTenant, webAuthConfig } from '@lambforge/sdk/auth-web';
+### Browser: options and methods
 
-const config = webAuthConfig({
-  FIREBASE_API_KEY: process.env.FIREBASE_API_KEY,
-  FIREBASE_AUTH_DOMAIN: process.env.FIREBASE_AUTH_DOMAIN, // your own host, with the helpers below
-  FIREBASE_TENANT_ID: process.env.FIREBASE_TENANT_ID,
-});
-const auth = applyTenant(getAuth(initializeApp(config.firebase)), config);
-```
+| | |
+|---|---|
+| `redirectUri` | Another return address than `<your site>/callback`; it must be in Settings too |
+| `remember: 'tab'` | Forget the person when the tab closes (default: until they sign out) |
+| `slot: 'second'` | Several people in one browser: one `lambforgeSignIn` for each |
+| `signIn({ returnTo })` | The page of your site to show afterwards |
+| `signIn({ twoSteps: true })` | With a second step; who has none adds it on the page. `person.secondFactor` says so |
+| `signIn({ again: true })` | Asks for the password again |
+| `signIn({ choose: true })` | Asks which account |
+| `signInWithToken(token)` | One sign-in your server made, without the page (below) |
+| `refresh()` | Reads the person again: a confirmed e-mail, a new name |
+| `start()` | Says why a sign-in failed, as a `SignInError`: `error.problem` is `not-this-sign-in`, `expired`, `refused` or `unavailable`. `person()` never errors |
 
-Build - serve Firebase's sign-in helper pages from your own site, so Google
-says "continue to <your host>" and sign-in stays same-site:
-
-```bash
-lambforge-auth-helpers dist   # after your build; writes dist/__/auth/* and dist/__/firebase/init.json
-```
-
-AI connections - the signed-in person's connections to your MCP server
-(an "AI connections" page and the `/connect` consent page):
-
-```ts
-import { McpConnectionsApi } from '@lambforge/sdk/mcp-connections';
-
-// auth = lambforgeSignIn(...); with Firebase: idToken: () => auth.currentUser!.getIdToken()
-const connections = new McpConnectionsApi({ projectId, lambda: 'mcp', idToken: () => auth.token() });
-connections.list().subscribe(console.log);
-connections.approve(requestId, 'READ').subscribe((url) => location.assign(url));
-```
-
-Approving needs a fresh sign-in with a second factor. On `error.problem`
-`fresh-sign-in` or `two-step` send the person to the page and back:
-`auth.signIn({ twoSteps: true, returnTo: location.href }).subscribe()`.
-
-Your MCP server gets the person's tenant token from Lambforge, so its check
-needs the tenant too: `LAMBFORGE_AUTH='{"issuer":"...","tenantId":"..."}'`.
-
-### Quick start (0.1.9): one JSON
-
-Project -> Auth shows your settings as one JSON, for example
-`{ "tenantId": "myapp-x7k2q" }`. That is all you set.
-
-```ts
-// browser (npm install @lambforge/sdk firebase)
-import { lambforgeAuth, signInWithGoogle, idToken } from '@lambforge/sdk/auth-firebase';
-const auth = lambforgeAuth({ tenantId: 'myapp-x7k2q' });
-signInWithGoogle(auth).subscribe();
-idToken(auth).subscribe((token) => fetch('/api/me', { headers: { authorization: `Bearer ${token}` } }));
-
-// server: env LAMBFORGE_AUTH='{"tenantId":"myapp-x7k2q"}'
-// people from your server (0.1.10): lf.auth.createUser / updateUser / setPassword /
-// getUserByEmail / customToken; a refusal has error.problem (user-exists, user-not-found, ...)
-import { authConfigFromEnv, createIdTokenVerifier } from '@lambforge/sdk/auth';
-const verify = createIdTokenVerifier(authConfigFromEnv());
-verify(token).subscribe((person) => person.uid);
-```
-
-### Your people from your server (0.1.8)
+### Your people, from your server
 
 With an API key that holds the scope `auth:users`:
 
 ```ts
+import { Lambforge } from '@lambforge/sdk';
+
 const lf = new Lambforge({ apiKey: process.env.LAMBFORGE_API_KEY! });
-lf.auth.createUser({ email, password, displayName });   // e-mail + password person
-lf.auth.customToken(uid, { role: 'student' });           // -> { token, tenantId }
-lf.auth.list(); lf.auth.setDisabled(uid, true); lf.auth.delete(uid); lf.auth.status();
+
+lf.auth.createUser({ email, password, displayName }); // -> the person
+lf.auth.getUserByEmail(email);                        // null = nobody
+lf.auth.list();                                       // 100 per page
+lf.auth.updateUser(uid, { displayName });
+lf.auth.setPassword(uid, password);                   // ends their other sessions
+lf.auth.setDisabled(uid, true);
+lf.auth.delete(uid);
+lf.auth.signInToken(uid);                             // -> one sign-in, see below
+lf.auth.status();                                     // { allowed, enabled }
 ```
 
-No Google or Firebase credentials go in your app. Lambforge knows the project's tenant.
+A refusal has `error.problem`: `user-exists`, `user-not-found`, `invalid-input`,
+`auth-off` or `not-in-plan`.
 
-### Notes
+`signInToken` signs somebody in without the page, for example with a code from a
+teacher: your server checks the code and sends the token to the browser, which calls
+`auth.signInWithToken(token)`. It works once, for 5 minutes, and never counts as two
+steps.
 
-- **Which verifier to use:** `createIdTokenVerifier(config)` is what servers use. It verifies the token and returns the identity.
-  - `identityOf`, `tenantOf` and `tenantAllowed` are the pieces it is made of, for a gateway that already has a decoded token.
-  - An unset `tenantId` accepts ONLY people without a tenant.
-- **`lambforge-auth-helpers`** is opt-in: it does nothing unless `FIREBASE_AUTH_HELPER_PROJECT` is set or `--default-project` is passed.
-- **Bundlers:**
-  - `auth-web` and `mcp-connections` load neither jose nor `@lambforge/agents`.
-  - The package is CommonJS.
-  - Bundlers that ignore `exports` (Parcel without `packageExports`) find the root files `auth.js`, `auth-web.js`, `auth-helpers.js` and `mcp-connections.js`.
+### AI connections
+
+The signed-in person's connections to your MCP server: an "AI connections" page and
+the `/connect` approval page.
+
+```ts
+import { McpConnectionsApi } from '@lambforge/sdk/mcp-connections';
+
+const connections = new McpConnectionsApi({ projectId, lambda: 'mcp', token: () => auth.token() });
+connections.list().subscribe(console.log);
+connections.approve(requestId, 'READ').subscribe((url) => location.assign(url));
+```
+
+Approving needs a fresh sign-in with two steps. On `error.problem` `fresh-sign-in` or
+`two-step`: `auth.signIn({ twoSteps: true, returnTo: location.href }).subscribe()`.
+Your MCP server gets the person's token, checked as in step 3.
+
+### Lambforge's own apps
+
+Lambforge, Accountant and Legends share one account: `issuer` is
+`https://auth.lambforge.com` and `clientId` the app's name, in the browser and on the
+server. A token of one app opens no other. `signInWithDevice({ requestId, secret })`
+finishes a QR sign-in, and `person.sessionId` tells the sessions of two apps apart.
+
+### From 0.1 to 0.2
+
+Firebase is gone from the package.
+
+| 0.1 | 0.2 |
+|---|---|
+| `/auth-firebase`, `/auth-web`, `/auth-helpers`, `lambforge-auth-helpers` | `/sign-in` |
+| `createIdTokenVerifier`, `verifyIdToken` | `createTokenVerifier` |
+| `LAMBFORGE_AUTH` with `tenantId`, `FIREBASE_*` | `LAMBFORGE_AUTH` with `issuer` |
+| `lf.auth.customToken(uid)` -> `{ token, tenantId }` | `lf.auth.signInToken(uid)` -> the token |
+| `new McpConnectionsApi({ idToken })` | `new McpConnectionsApi({ token })` |
+
+### Bundlers
+
+The package is CommonJS. Bundlers that ignore `exports` (Parcel without
+`packageExports`) find the root files `auth.js`, `sign-in.js` and
+`mcp-connections.js`.
 
 ## Just one module
 

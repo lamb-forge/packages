@@ -15,11 +15,8 @@ const EXPECTED: Record<string, string[]> = {
   './agents': ['AgentsApi', 'LambforgeClient'],
   './node': ['verifyWebhook', 'signWebhook', 'WEBHOOK_HEADERS'],
   './testing': ['createMockLambforge', 'mockRefusal', 'MOCK_WEBHOOK_EVENTS', 'emptyBill'],
-  './auth': ['createIdTokenVerifier', 'verifyIdToken', 'tenantAllowed', 'tenantOf', 'authConfigFromEnv', 'identityOf', 'LambforgeAuthError', 'LAMBFORGE_ACCOUNTS_PROJECT', 'FIREBASE_JWKS_URL'],
+  './auth': ['createTokenVerifier', 'authConfigFromEnv', 'LambforgeAuthError'],
   './sign-in': ['lambforgeSignIn', 'LambforgeSignIn', 'SignInError'],
-  './auth-web': ['webAuthConfig', 'lambforgeWebConfig', 'applyTenant', 'authSettingsOf', 'LAMBFORGE_ACCOUNTS_PROJECT'],
-  './auth-firebase': ['lambforgeAuth', 'signInWithGoogle', 'signInWithPassword', 'signInWithToken', 'signOut', 'person', 'idToken'],
-  './auth-helpers': ['writeAuthHelpers$', 'absoluteScripts', 'AUTH_HELPER_FILES', 'AUTH_INIT_FILE'],
   './mcp-connections': ['McpConnectionsApi', 'McpConnectionsError', 'connectionProblem', 'MCP_CONNECTION_DOCS', 'CONNECTION_DAYS', 'CONNECTION_NAME_MAX'],
 };
 
@@ -57,14 +54,12 @@ describe('package exports', () => {
     }
   });
 
-  it('the build makes the root files and the command that package.json names', { skip: !built && 'run npm run build first' }, () => {
+  it('the build makes the root files that package.json names', { skip: !built && 'run npm run build first' }, () => {
     const roots = (pkg.files as string[]).filter((f) => /\.(js|d\.ts)$/.test(f));
     assert.ok(roots.includes('auth.js') && roots.includes('sign-in.d.ts'));
     for (const f of roots) assert.ok(existsSync(join(root, f)), f);
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     assert.equal(require(join(root, 'auth.js')), require('@lambforge/sdk/auth'));
-    const cli = readFileSync(join(root, pkg.bin['lambforge-auth-helpers']), 'utf8');
-    assert.ok(cli.startsWith('#!/usr/bin/env node\n'));
   });
 
   it('a module subpath does not load the other modules', { skip: !built && 'run npm run build first' }, () => {

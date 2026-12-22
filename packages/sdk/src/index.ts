@@ -3,7 +3,6 @@ export { AiApi } from './ai';
 export { BillingApi } from './billing';
 export { AuthUsersApi, authProblemOf } from './auth-users';
 export type {
-  AuthCustomToken,
   AuthProblem,
   AuthStatus,
   AuthUser,

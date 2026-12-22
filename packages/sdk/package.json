@@ -31,15 +31,6 @@
       "sign-in": [
         "dist/sign-in.d.ts"
       ],
-      "auth-web": [
-        "dist/auth-web.d.ts"
-      ],
-      "auth-firebase": [
-        "dist/auth-firebase.d.ts"
-      ],
-      "auth-helpers": [
-        "dist/auth-helpers.d.ts"
-      ],
       "mcp-connections": [
         "dist/mcp-connections.d.ts"
       ]
@@ -82,18 +73,6 @@
       "types": "./dist/sign-in.d.ts",
       "default": "./dist/sign-in.js"
     },
-    "./auth-web": {
-      "types": "./dist/auth-web.d.ts",
-      "default": "./dist/auth-web.js"
-    },
-    "./auth-firebase": {
-      "types": "./dist/auth-firebase.d.ts",
-      "default": "./dist/auth-firebase.js"
-    },
-    "./auth-helpers": {
-      "types": "./dist/auth-helpers.d.ts",
-      "default": "./dist/auth-helpers.js"
-    },
     "./mcp-connections": {
       "types": "./dist/mcp-connections.d.ts",
       "default": "./dist/mcp-connections.js"
@@ -104,14 +83,8 @@
     "README.md",
     "auth.js",
     "auth.d.ts",
-    "auth-web.js",
-    "auth-web.d.ts",
-    "auth-helpers.js",
-    "auth-helpers.d.ts",
     "mcp-connections.js",
     "mcp-connections.d.ts",
-    "auth-firebase.js",
-    "auth-firebase.d.ts",
     "sign-in.js",
     "sign-in.d.ts"
   ],
@@ -129,7 +102,6 @@
     "ai-agent",
     "rxjs",
     "auth",
-    "firebase",
     "mcp",
     "oidc"
   ],
@@ -148,19 +120,5 @@
     "@lambforge/agents": "^0.0.14",
     "jose": "^5.10.0",
     "rxjs": "^7.8.2"
-  },
-  "bin": {
-    "lambforge-auth-helpers": "dist/auth-helpers-cli.js"
-  },
-  "devDependencies": {
-    "firebase": "^13.5.1"
-  },
-  "peerDependencies": {
-    "firebase": ">=10 <14"
-  },
-  "peerDependenciesMeta": {
-    "firebase": {
-      "optional": true
-    }
   }
 }

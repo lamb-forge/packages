@@ -70,10 +70,10 @@ export const AGENT_DOCS = {
 
 const AUTH_USER = 'uid email displayName disabled emailVerified providers createdAt lastSignInAt mfa';
 export const AUTH_USER_DOCS = {
-  status: `query ($projectId: String!) { projectAuth(projectId: $projectId) { projectId allowed enabled tenantId adopted } }`,
+  status: `query ($projectId: String!) { projectAuth(projectId: $projectId) { projectId allowed enabled } }`,
   list: `query ($projectId: String!, $pageToken: String) { projectAuthUsers(projectId: $projectId, pageToken: $pageToken) { users { ${AUTH_USER} } nextPageToken } }`,
   create: `mutation ($projectId: String!, $email: String!, $password: String!, $displayName: String, $uid: String) { createProjectAuthUser(projectId: $projectId, email: $email, password: $password, displayName: $displayName, uid: $uid) { ${AUTH_USER} } }`,
-  customToken: `mutation ($projectId: String!, $uid: String!, $claims: JSON) { createProjectAuthCustomToken(projectId: $projectId, uid: $uid, claims: $claims) { token tenantId } }`,
+  signInToken: `mutation ($projectId: String!, $uid: String!) { createProjectAuthCustomToken(projectId: $projectId, uid: $uid) { token } }`,
   setDisabled: `mutation ($projectId: String!, $uid: String!, $disabled: Boolean!) { setProjectAuthUserDisabled(projectId: $projectId, uid: $uid, disabled: $disabled) { ${AUTH_USER} } }`,
   remove: `mutation ($projectId: String!, $uid: String!) { deleteProjectAuthUser(projectId: $projectId, uid: $uid) }`,
   update: `mutation ($projectId: String!, $uid: String!, $email: String, $password: String, $displayName: String, $emailVerified: Boolean) { updateProjectAuthUser(projectId: $projectId, uid: $uid, email: $email, password: $password, displayName: $displayName, emailVerified: $emailVerified) { ${AUTH_USER} } }`,

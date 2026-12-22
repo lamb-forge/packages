@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 /**
  * `@lambforge/sdk/sign-in`: sign people in with your project's page on
- * auth.lambforge.com (Lambforge plan 89). No Firebase: OpenID Connect (code +
+ * auth.lambforge.com (Lambforge plan 89). OpenID Connect (code +
  * PKCE) with what every browser has, and rxjs.
  *
  *   import { lambforgeSignIn } from '@lambforge/sdk/sign-in';
@@ -221,7 +221,7 @@ export class LambforgeSignIn {
   }
 
   /**
-   * Signs in with what YOUR server got from `lf.auth.customToken(uid)`: a
+   * Signs in with what YOUR server got from `lf.auth.signInToken(uid)`: a
    * one-time code of a teacher, an account your server has just made. No page
    * is opened. It works once, for five minutes, and never counts as two steps.
    * Whoever was signed in here is replaced.

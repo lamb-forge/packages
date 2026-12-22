@@ -7,7 +7,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { firstValueFrom, lastValueFrom } from 'rxjs';
 
-import { authConfigFromEnv, createIdTokenVerifier, LambforgeAuthError } from '../src/auth';
+import { authConfigFromEnv, createTokenVerifier, LambforgeAuthError } from '../src/auth';
 import { lambforgeSignIn, SignInError } from '../src/sign-in';
 
 const PID = 'a'.repeat(24);
@@ -45,7 +45,7 @@ describe('auth: the sign-in page of a project', () => {
   const who = { email: 'a@b.c', email_verified: true, amr: ['mfa', 'otp'], idp: 'google.com', auth_time: 100 };
 
   it('accepts its access token and says who it is', async () => {
-    const verify = createIdTokenVerifier({ issuer: ISSUER, jwksUrl });
+    const verify = createTokenVerifier({ issuer: ISSUER, jwksUrl });
     const p = await firstValueFrom(verify(await sign(who, { aud: ISSUER, typ: 'at+jwt' })));
     assert.deepEqual(
       [p.uid, p.email, p.emailVerified, p.secondFactor, p.signInProvider, p.authTime],
@@ -54,7 +54,7 @@ describe('auth: the sign-in page of a project', () => {
   });
 
   it("refuses the ID token, another project's token (same key) and an old one", async () => {
-    const verify = createIdTokenVerifier({ issuer: ISSUER, jwksUrl });
+    const verify = createTokenVerifier({ issuer: ISSUER, jwksUrl });
     const other = ISSUER.replace(PID, OTHER);
     for (const token of [
       await sign(who, { aud: CLIENT }),
@@ -68,24 +68,21 @@ describe('auth: the sign-in page of a project', () => {
     }
   });
 
-  it('issuer alone never accepts a Firebase token; with a tenant both work', async () => {
-    const google = 'https://securetoken.google.com/graphql-server-9e3db';
-    const account = await sign({}, { iss: google, aud: 'graphql-server-9e3db' });
-    const mine = await sign({ firebase: { tenant: 't1' } }, { iss: google, aud: 'graphql-server-9e3db' });
-    const page = await sign(who, { aud: ISSUER, typ: 'at+jwt' });
-    const only = createIdTokenVerifier({ issuer: ISSUER, jwksUrl });
-    await assert.rejects(firstValueFrom(only(account)), refusedAs('invalid-token'));
-    await assert.rejects(firstValueFrom(only(mine)), refusedAs('invalid-token'));
-    const both = createIdTokenVerifier({ issuer: ISSUER, tenantId: 't1', jwksUrl });
-    assert.equal((await firstValueFrom(both(mine))).uid, 'u1');
-    assert.equal((await firstValueFrom(both(page))).uid, 'u1');
-    await assert.rejects(firstValueFrom(both(account)), refusedAs('other-tenant'));
+  it('a token signed by somebody else for our accounts opens nothing', async () => {
+    const other = await sign(who, { iss: 'https://securetoken.google.com/graphql-server-9e3db', aud: 'graphql-server-9e3db', typ: 'at+jwt' });
+    await assert.rejects(firstValueFrom(createTokenVerifier({ issuer: ISSUER, jwksUrl })(other)), refusedAs('invalid-token'));
+  });
+
+  it('the server settings: one JSON with the issuer; missing or wrong = says so', () => {
+    assert.deepEqual(authConfigFromEnv({ LAMBFORGE_AUTH: JSON.stringify({ issuer: ISSUER, clientId: CLIENT }) }), { issuer: ISSUER });
+    assert.throws(() => authConfigFromEnv({}), /LAMBFORGE_AUTH is missing/);
+    assert.throws(() => authConfigFromEnv({ LAMBFORGE_AUTH: '{"tenantId":"old"}' }), /issuer is missing or wrong/);
   });
 
   it("Lambforge's own apps: one issuer, a token of one opens no other", async () => {
     const root = 'https://auth.lambforge.com';
     const config = authConfigFromEnv({ LAMBFORGE_AUTH: JSON.stringify({ issuer: root, clientId: 'legends' }) });
-    const verify = createIdTokenVerifier({ ...config, jwksUrl });
+    const verify = createTokenVerifier({ ...config, jwksUrl });
     const token = (app: string) => sign({ ...who, sid: 's1' }, { iss: root, aud: `${root}/apps/${app}`, typ: 'at+jwt' });
     const p = await firstValueFrom(verify(await token('legends')));
     assert.deepEqual([p.uid, p.sessionId], ['u1', 's1']);
@@ -99,7 +96,7 @@ describe('auth: the sign-in page of a project', () => {
     }
     // the root without an app's name says nothing about whose tokens
     for (const clientId of [undefined, '', CLIENT]) {
-      assert.throws(() => createIdTokenVerifier({ issuer: root, clientId, jwksUrl }), /issuer is missing or wrong/);
+      assert.throws(() => createTokenVerifier({ issuer: root, clientId, jwksUrl }), /issuer is missing or wrong/);
       assert.throws(() => lambforgeSignIn({ issuer: root, clientId: String(clientId ?? '') }), /issuer is missing or wrong/);
     }
   });
