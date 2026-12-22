@@ -39,9 +39,26 @@ export interface LambforgeIdentity {
   /** The app's own session on the sign-in page. Two apps opened from one
       sign-in share `authTime`; this tells them apart. */
   sessionId?: string;
+  /** An AI (Claude, ChatGPT...) calls for this person, through one of their
+      connections: there is no session and no sign-in time. */
+  connection?: AiConnection;
+  /** Somebody of the app's staff signed in as this person: who (their uid). */
+  actor?: string;
 }
 
-export type AuthRefusal = 'invalid-token' | 'no-subject';
+/** The AI connection a token was made for. */
+export interface AiConnection {
+  id: string;
+  /** The MCP server it is for: the project and the lambda. */
+  projectId: string;
+  lambda: string;
+  /** `READ`: refuse every change. */
+  scope: 'READ' | 'WRITE';
+}
+
+/** `keys-unavailable`: the page's public keys could not be read, so nothing is
+    known about the token - answer 503, not "sign in again". */
+export type AuthRefusal = 'invalid-token' | 'no-subject' | 'keys-unavailable';
 
 /** Why a token was refused: `code` to switch on. Never contains the token. */
 export class LambforgeAuthError extends Error {
@@ -88,16 +105,39 @@ export function createTokenVerifier(config: LambforgeAuthConfig): (token: string
   return (token) =>
     defer(() => jwtVerify(token, jwks, { issuer, audience, typ: 'at+jwt', algorithms: ['RS256'] })).pipe(
       catchError((e: Error) =>
-        throwError(() => new LambforgeAuthError(`Token refused: ${e?.message ?? 'invalid'}`, 'invalid-token')),
+        throwError(() =>
+          aboutToken(e)
+            ? new LambforgeAuthError(`Token refused: ${e?.message ?? 'invalid'}`, 'invalid-token')
+            : new LambforgeAuthError(`Keys not read: ${e?.message ?? 'no answer'}`, 'keys-unavailable'),
+        ),
       ),
       map(({ payload }) => identityOf(payload)),
     );
 }
 
+/** What jose says about reading the keys, not about the token. */
+const KEY_ERRORS = ['ERR_JOSE_GENERIC', 'ERR_JWKS_TIMEOUT', 'ERR_JWKS_INVALID'];
+
+const aboutToken = (e: Error & { code?: string }) => !!e?.code?.startsWith('ERR_J') && !KEY_ERRORS.includes(e.code);
+
+/** Anything but a plain WRITE may only read. */
+const connectionOf = (claim: unknown): AiConnection | undefined => {
+  if (!claim || typeof claim !== 'object') return undefined;
+  const c = claim as Record<string, unknown>;
+  return {
+    id: String(c['cid'] ?? ''),
+    projectId: String(c['pid'] ?? ''),
+    lambda: String(c['lambda'] ?? ''),
+    scope: c['scope'] === 'WRITE' ? 'WRITE' : 'READ',
+  };
+};
+
 const identityOf = (payload: JWTPayload): LambforgeIdentity => {
   if (!payload.sub) throw new LambforgeAuthError('Token without subject', 'no-subject');
   const amr = payload['amr'];
   const authTime = Number(payload['auth_time']);
+  const connection = connectionOf(payload['lf_mcp']);
+  const actor = (payload['act'] as { sub?: unknown } | undefined)?.sub;
   return {
     uid: payload.sub,
     email: payload['email'] as string | undefined,
@@ -108,5 +148,7 @@ const identityOf = (payload: JWTPayload): LambforgeIdentity => {
     authTime: Number.isFinite(authTime) ? authTime : undefined,
     secondFactor: Array.isArray(amr) && amr.includes('mfa'),
     ...(typeof payload['sid'] === 'string' ? { sessionId: payload['sid'] } : {}),
+    ...(connection ? { connection } : {}),
+    ...(typeof actor === 'string' && actor ? { actor } : {}),
   };
 };

@@ -14,8 +14,8 @@
  * `person()` (or `start()`) also finishes the sign-in when the page sends the
  * person back. The issuer and the client id are public values.
  */
-import { BehaviorSubject, defer, EMPTY, fromEvent, lastValueFrom, merge, Observable, of, throwError } from 'rxjs';
-import { catchError, distinctUntilChanged, filter, ignoreElements, map, shareReplay, switchMap, tap } from 'rxjs/operators';
+import { BehaviorSubject, defer, EMPTY, fromEvent, lastValueFrom, merge, Observable, of, ReplaySubject, throwError } from 'rxjs';
+import { catchError, distinctUntilChanged, filter, ignoreElements, map, share, switchMap, tap } from 'rxjs/operators';
 
 import { signInIssuerOf } from './constants';
 
@@ -217,7 +217,16 @@ export class LambforgeSignIn {
       if (answered && samePlace(here, new URL(this.redirectUri()))) return this.finish(here);
       this.session$.next(this.stored());
       return of(this.session$.value?.person ?? null);
-    }).pipe(shareReplay(1)));
+    }).pipe(
+      // an error too is the same for everybody who asks, however late:
+      // `person()` may have asked first, and the code works once
+      share({
+        connector: () => new ReplaySubject(1),
+        resetOnError: false,
+        resetOnComplete: false,
+        resetOnRefCountZero: false,
+      }),
+    ));
   }
 
   /**

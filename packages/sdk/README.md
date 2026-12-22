@@ -261,7 +261,7 @@ const verify = createTokenVerifier(authConfigFromEnv()); // once, not per reques
 
 verify(token).subscribe({
   next: (person) => person.uid, // email, emailVerified, name, picture, secondFactor
-  error: (e) => e.code,         // 'invalid-token' | 'no-subject' -> answer 401
+  error: (e) => e.code,         // 'invalid-token' | 'no-subject' -> answer 401, 'keys-unavailable' -> 503
 });
 ```
 
@@ -333,6 +333,13 @@ Lambforge, Accountant and Legends share one account: `issuer` is
 `https://auth.lambforge.com` and `clientId` the app's name, in the browser and on the
 server. A token of one app opens no other. `signInWithDevice({ requestId, secret })`
 finishes a QR sign-in, and `person.sessionId` tells the sessions of two apps apart.
+
+### Who is behind the request
+
+`person.connection` is set when an AI (Claude, ChatGPT...) calls for the person: `id`,
+`projectId`, `lambda` and `scope`. Refuse every change when `scope` is `READ`.
+`person.actor` is set when one of your staff signed in as the person: the uid of who
+really acts, for your activity log.
 
 ### From 0.1 to 0.2
 

@@ -68,6 +68,17 @@ describe('auth: the sign-in page of a project', () => {
     }
   });
 
+  it('keys that can not be read are not a bad token', async () => {
+    const good = await sign(who, { aud: ISSUER, typ: 'at+jwt' });
+    const broken = createServer((_, res) => res.writeHead(502).end('no'));
+    await new Promise<void>((r) => broken.listen(0, '127.0.0.1', () => r()));
+    const url = `http://127.0.0.1:${(broken.address() as AddressInfo).port}/jwks`;
+    const read = () => firstValueFrom(createTokenVerifier({ issuer: ISSUER, jwksUrl: url })(good));
+    await assert.rejects(read(), refusedAs('keys-unavailable'));
+    await new Promise((r) => broken.close(r));
+    await assert.rejects(read(), refusedAs('keys-unavailable'));
+  });
+
   it('a token signed by somebody else for our accounts opens nothing', async () => {
     const other = await sign(who, { iss: 'https://securetoken.google.com/graphql-server-9e3db', aud: 'graphql-server-9e3db', typ: 'at+jwt' });
     await assert.rejects(firstValueFrom(createTokenVerifier({ issuer: ISSUER, jwksUrl })(other)), refusedAs('invalid-token'));
@@ -77,6 +88,19 @@ describe('auth: the sign-in page of a project', () => {
     assert.deepEqual(authConfigFromEnv({ LAMBFORGE_AUTH: JSON.stringify({ issuer: ISSUER, clientId: CLIENT }) }), { issuer: ISSUER });
     assert.throws(() => authConfigFromEnv({}), /LAMBFORGE_AUTH is missing/);
     assert.throws(() => authConfigFromEnv({ LAMBFORGE_AUTH: '{"tenantId":"old"}' }), /issuer is missing or wrong/);
+  });
+
+  it('says when an AI connection or staff is behind the person', async () => {
+    const verify = createTokenVerifier({ issuer: ISSUER, jwksUrl });
+    const read = async (more: Claims) =>
+      firstValueFrom(verify(await sign({ ...who, ...more }, { aud: ISSUER, typ: 'at+jwt' })));
+    const plain = await read({});
+    assert.ok(!('connection' in plain) && !('actor' in plain));
+    const lf_mcp = { cid: 'c1', pid: PID, lambda: 'mcp', scope: 'WRITE' };
+    assert.deepEqual((await read({ lf_mcp })).connection, { id: 'c1', projectId: PID, lambda: 'mcp', scope: 'WRITE' });
+    // anything unknown may only read
+    assert.equal((await read({ lf_mcp: { ...lf_mcp, scope: 'write' } })).connection?.scope, 'READ');
+    assert.equal((await read({ act: { sub: 'admin1' } })).actor, 'admin1');
   });
 
   it("Lambforge's own apps: one issuer, a token of one opens no other", async () => {
@@ -202,6 +226,13 @@ describe('sign-in: browser', () => {
     await assert.rejects(firstValueFrom(auth.start()), (e: SignInError) => e.problem === 'not-this-sign-in');
     assert.equal(await firstValueFrom(auth.person()), null);
     assert.equal(calls.length, 0);
+  });
+
+  it('says why it did not work also after person() was asked first', async () => {
+    open(`${SITE}/callback?code=stolen&state=x&iss=${encodeURIComponent(ISSUER)}`);
+    const auth = make();
+    assert.equal(await firstValueFrom(auth.person()), null);
+    await assert.rejects(firstValueFrom(auth.start()), (e: SignInError) => e.problem === 'not-this-sign-in');
   });
 
   it('refuses the answer of another issuer, and a token with another nonce', async () => {
