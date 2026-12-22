@@ -17,7 +17,7 @@
 import { BehaviorSubject, defer, EMPTY, fromEvent, lastValueFrom, merge, Observable, of, throwError } from 'rxjs';
 import { catchError, distinctUntilChanged, filter, ignoreElements, map, shareReplay, switchMap, tap } from 'rxjs/operators';
 
-import { hostedIssuerOf } from './constants';
+import { signInIssuerOf } from './constants';
 
 export interface SignInSettings {
   /** `https://auth.lambforge.com/p/<project id>` */
@@ -148,7 +148,7 @@ export class LambforgeSignIn {
   private started$?: Observable<SignedInPerson | null>;
 
   constructor(private readonly settings: SignInSettings) {
-    this.issuer = hostedIssuerOf(settings?.issuer);
+    this.issuer = signInIssuerOf(settings?.issuer, settings?.clientId);
     if (!settings.clientId) {
       throw new Error('Lambforge sign-in: clientId is missing - copy it from Project -> Auth -> Settings');
     }
@@ -160,9 +160,14 @@ export class LambforgeSignIn {
    * afterwards (default: the current one). The browser leaves this page.
    * `twoSteps`: a code from an authenticator app as well; the page helps a
    * person who has none to add it (AI connections need such a sign-in).
-   * `email`: filled in for them.
+   * `email`: filled in for them. For Lambforge's own apps, where one sign-in
+   * serves all: `choose` always asks which account, `again` asks for the
+   * password although they are signed in (your server still checks how old
+   * the sign-in is).
    */
-  signIn(options: { returnTo?: string; twoSteps?: boolean; email?: string } = {}): Observable<never> {
+  signIn(
+    options: { returnTo?: string; twoSteps?: boolean; email?: string; choose?: boolean; again?: boolean } = {},
+  ): Observable<never> {
     return defer(() => {
       const back = new URL(options.returnTo ?? location.href, location.href);
       const started: Started = {
@@ -187,6 +192,7 @@ export class LambforgeSignIn {
               code_challenge_method: 'S256',
               ...(options.twoSteps ? { acr_values: 'mfa' } : {}),
               ...(options.email ? { login_hint: options.email } : {}),
+              ...(options.again ? { prompt: 'login' } : options.choose ? { prompt: 'select_account' } : {}),
             })}`,
           ),
         ),
@@ -223,6 +229,15 @@ export class LambforgeSignIn {
       tap((s) => this.keep(s)),
       map((s) => s.person),
     );
+  }
+
+  /**
+   * Lambforge's own apps: finishes "Sign in with your phone" after the phone
+   * approved it, with what `deviceLoginStart(ticket: true)` answered. Once,
+   * while the QR is good; one step, whatever the phone's sign-in had.
+   */
+  signInWithDevice(request: { requestId: string; secret: string }): Observable<SignedInPerson> {
+    return this.signInWithToken(`lfqr_${request.requestId}.${request.secret}`);
   }
 
   /**

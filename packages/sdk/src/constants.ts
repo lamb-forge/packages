@@ -50,3 +50,24 @@ export function hostedIssuerOf(value: unknown): string {
   }
   return issuer;
 }
+
+/** Lambforge's own accounts, for Lambforge's own apps (Lambforge plan 92):
+    the root of the host, no `/p/<project id>`. */
+const ACCOUNTS_ISSUER = /^(https:\/\/[a-z0-9.-]+(:\d+)?|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
+
+/**
+ * The issuer a client signs in with. At the root live many apps, told apart
+ * only by the client id - so there it must be an app's name, and a project's
+ * `lfacl_...` next to it means that `/p/<project id>` was lost on the way.
+ */
+export function signInIssuerOf(value: unknown, clientId: unknown): string {
+  const issuer = String(value ?? '').trim().replace(/\/+$/, '');
+  return ACCOUNTS_ISSUER.test(issuer) && /^[a-z][a-z0-9-]{1,30}$/.test(String(clientId ?? ''))
+    ? issuer
+    : hostedIssuerOf(issuer);
+}
+
+/** Whom an access token of the issuer is for: a project has one app, the
+    accounts have many and a token of one opens no other. */
+export const audienceOf = (issuer: string, clientId?: string): string =>
+  ACCOUNTS_ISSUER.test(issuer) ? `${issuer}/apps/${clientId}` : issuer;

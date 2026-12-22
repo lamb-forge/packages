@@ -82,6 +82,28 @@ describe('auth: the sign-in page of a project', () => {
     await assert.rejects(firstValueFrom(both(account)), refusedAs('other-tenant'));
   });
 
+  it("Lambforge's own apps: one issuer, a token of one opens no other", async () => {
+    const root = 'https://auth.lambforge.com';
+    const config = authConfigFromEnv({ LAMBFORGE_AUTH: JSON.stringify({ issuer: root, clientId: 'legends' }) });
+    const verify = createIdTokenVerifier({ ...config, jwksUrl });
+    const token = (app: string) => sign({ ...who, sid: 's1' }, { iss: root, aud: `${root}/apps/${app}`, typ: 'at+jwt' });
+    const p = await firstValueFrom(verify(await token('legends')));
+    assert.deepEqual([p.uid, p.sessionId], ['u1', 's1']);
+    for (const bad of [
+      await token('accountant'),
+      await sign(who, { iss: root, aud: root, typ: 'at+jwt' }),
+      await sign(who, { iss: root, aud: 'legends' }),
+      await sign(who, { aud: ISSUER, typ: 'at+jwt' }),
+    ]) {
+      await assert.rejects(firstValueFrom(verify(bad)), refusedAs('invalid-token'));
+    }
+    // the root without an app's name says nothing about whose tokens
+    for (const clientId of [undefined, '', CLIENT]) {
+      assert.throws(() => createIdTokenVerifier({ issuer: root, clientId, jwksUrl }), /issuer is missing or wrong/);
+      assert.throws(() => lambforgeSignIn({ issuer: root, clientId: String(clientId ?? '') }), /issuer is missing or wrong/);
+    }
+  });
+
   it('LAMBFORGE_AUTH takes the same JSON as the browser', () => {
     assert.deepEqual(authConfigFromEnv({ LAMBFORGE_AUTH: JSON.stringify({ issuer: ISSUER, clientId: CLIENT }) }), { issuer: ISSUER });
     assert.throws(() => authConfigFromEnv({ LAMBFORGE_AUTH: '{"issuer":"https://evil.example/x"}' }), /issuer is missing or wrong/);
@@ -301,5 +323,21 @@ describe('sign-in given by the server of the app, and slots', () => {
     answer = () => tokens(2, undefined, 900, { email_verified: true });
     assert.equal((await firstValueFrom(auth.refresh()))?.emailVerified, true);
     assert.equal(calls.at(-1)?.body.get('grant_type'), 'refresh_token');
+  });
+
+  it("asks for the account or the password again, and finishes a QR sign-in", async () => {
+    const app = lambforgeSignIn({ issuer: 'https://auth.lambforge.com', clientId: 'legends' });
+    await lastValueFrom(app.signIn({ choose: true }), { defaultValue: null });
+    await lastValueFrom(app.signIn({ again: true, twoSteps: true }), { defaultValue: null });
+    const asked = left.map((l) => new URL(l));
+    assert.equal(asked[0].origin + asked[0].pathname, 'https://auth.lambforge.com/authorize');
+    assert.deepEqual(asked.map((u) => u.searchParams.get('prompt')), ['select_account', 'login']);
+    let sent: URLSearchParams | undefined;
+    g.fetch = async (_: string, init: { body: string }) => {
+      sent = new URLSearchParams(init.body);
+      return new Response('{"error":"invalid_grant"}', { status: 400 });
+    };
+    await assert.rejects(firstValueFrom(app.signInWithDevice({ requestId: 'r', secret: 's' })));
+    assert.deepEqual([sent?.get('ticket'), sent?.get('client_id')], ['lfqr_r.s', 'legends']);
   });
 });

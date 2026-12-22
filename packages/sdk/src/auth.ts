@@ -21,7 +21,7 @@ import { createRemoteJWKSet, decodeJwt, JWTPayload, jwtVerify } from 'jose';
 import { defer, Observable, throwError } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 
-import { authSettingsOf, hostedIssuerOf, FIREBASE_JWKS_URL, LAMBFORGE_ACCOUNTS_PROJECT, LambforgeAuthSettings } from './constants';
+import { audienceOf, authSettingsOf, hostedIssuerOf, signInIssuerOf, FIREBASE_JWKS_URL, LAMBFORGE_ACCOUNTS_PROJECT, LambforgeAuthSettings } from './constants';
 
 export { authSettingsOf, hostedIssuerOf, FIREBASE_JWKS_URL, LAMBFORGE_ACCOUNTS_PROJECT };
 export type { LambforgeAuthSettings };
@@ -36,6 +36,9 @@ export interface LambforgeAuthConfig {
   /** The issuer of the project's sign-in page: accept its access tokens.
       With `tenantId` too, both kinds are accepted (while an app moves). */
   issuer?: string;
+  /** Only for Lambforge's own apps (issuer without `/p/...`): the app whose
+      tokens are accepted. */
+  clientId?: string;
   /** Default: Google's securetoken JWKS, for the issuer `<issuer>/jwks.json`.
       Tests point it at their own keys. */
   jwksUrl?: string;
@@ -57,6 +60,9 @@ export interface LambforgeIdentity {
   authTime?: number;
   /** A second factor was used for this sign-in. */
   secondFactor: boolean;
+  /** The app's own session on the sign-in page (none with Firebase). Two apps
+      opened from one sign-in share `authTime`; this tells them apart. */
+  sessionId?: string;
 }
 
 export type AuthRefusal = 'invalid-token' | 'no-subject' | 'other-tenant';
@@ -94,11 +100,14 @@ export function authConfigFromEnv(
 ): LambforgeAuthConfig {
   const json = env.LAMBFORGE_AUTH?.trim();
   const jwksUrl = env.FIREBASE_JWKS_URL?.trim();
-  const page = json ? (JSON.parse(json) as { issuer?: string; tenantId?: string } | null) : null;
+  const page = json ? (JSON.parse(json) as PageSettings | null) : null;
   if (page?.issuer) {
     const tenant = page.tenantId?.trim();
+    const issuer = signInIssuerOf(page.issuer, page.clientId);
     return {
-      issuer: hostedIssuerOf(page.issuer),
+      issuer,
+      // a project's issuer already names its one app
+      ...(audienceOf(issuer) !== issuer ? { clientId: page.clientId } : {}),
       ...(tenant ? { projectId: LAMBFORGE_ACCOUNTS_PROJECT, tenantId: tenant } : {}),
       ...(jwksUrl ? { jwksUrl } : {}),
     };
@@ -110,6 +119,8 @@ export function authConfigFromEnv(
     ...(jwksUrl ? { jwksUrl } : {}),
   };
 }
+
+type PageSettings = Pick<LambforgeAuthConfig, 'issuer' | 'tenantId' | 'clientId'>;
 
 /** The identity in a verified payload, or the refusal. */
 export function identityOf(payload: JWTPayload, tenantId?: string | null): LambforgeIdentity {
@@ -148,8 +159,8 @@ export function createIdTokenVerifier(
   config: LambforgeAuthConfig,
 ): (token: string) => Observable<LambforgeIdentity> {
   if (!config?.issuer) return firebaseVerifier(config);
-  const issuer = hostedIssuerOf(config.issuer);
-  const page = pageVerifier(issuer, config.jwksUrl);
+  const issuer = signInIssuerOf(config.issuer, config.clientId);
+  const page = pageVerifier(issuer, audienceOf(issuer, config.clientId), config.jwksUrl);
   // `issuer` alone never opens the door to Firebase tokens: an unset tenant
   // means every Lambforge account there
   const firebase = config.tenantId ? firebaseVerifier(config) : null;
@@ -186,10 +197,10 @@ function firebaseVerifier(config: LambforgeAuthConfig): (token: string) => Obser
 
 /** The access token of the project's sign-in page. The ID token is for the
     browser app only (`aud` = the client id) and is refused here. */
-function pageVerifier(issuer: string, jwksUrl?: string): (token: string) => Observable<LambforgeIdentity> {
+function pageVerifier(issuer: string, audience: string, jwksUrl?: string): (token: string) => Observable<LambforgeIdentity> {
   const jwks = createRemoteJWKSet(new URL(jwksUrl ?? `${issuer}/jwks.json`));
   return (token) =>
-    defer(() => jwtVerify(token, jwks, { issuer, audience: issuer, typ: 'at+jwt', algorithms: ['RS256'] })).pipe(
+    defer(() => jwtVerify(token, jwks, { issuer, audience, typ: 'at+jwt', algorithms: ['RS256'] })).pipe(
       catchError(refused),
       map(({ payload }) => pageIdentityOf(payload)),
     );
@@ -209,6 +220,7 @@ const pageIdentityOf = (payload: JWTPayload): LambforgeIdentity => {
     signInProvider: payload['idp'] as string | undefined,
     authTime: Number.isFinite(authTime) ? authTime : undefined,
     secondFactor: Array.isArray(amr) && amr.includes('mfa'),
+    ...(typeof payload['sid'] === 'string' ? { sessionId: payload['sid'] } : {}),
   };
 };
 

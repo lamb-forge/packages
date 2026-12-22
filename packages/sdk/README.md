@@ -259,6 +259,11 @@ verify(token).subscribe((person) => person.uid); // email, emailVerified, name, 
 - `signIn({ twoSteps: true })` (0.1.13) = with a code from an authenticator app;
   the page helps a person who has none to add it. `person.secondFactor` says so.
 - `remember: 'tab'` forgets the person when the tab closes.
+- Lambforge's own apps (one account for all of them): `issuer` is
+  `https://auth.lambforge.com` and `clientId` the app's name, on the server too
+  (`{ issuer, clientId }`: a token of one app opens no other). `signIn({ choose })` asks which
+  account, `signIn({ again })` asks for the password, `signInWithDevice({ requestId, secret })`
+  finishes a QR sign-in, `person.sessionId` tells the sessions of two apps apart.
 - `{ issuer, tenantId }` on the server accepts both this page's tokens and the
   Firebase ones below, while an app moves.
 
