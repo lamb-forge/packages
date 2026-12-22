@@ -6,8 +6,9 @@
 // --default-project is given (= the Lambforge accounts project).
 // FIREBASE_API_KEY / FIREBASE_AUTH_DOMAIN / FIREBASE_PROJECT_ID /
 // FIREBASE_APP_ID fill init.json when the project serves none.
-const { lastValueFrom } = require('rxjs');
-const { writeAuthHelpers$ } = require('../dist/auth-helpers.js');
+import { lastValueFrom } from 'rxjs';
+
+import { writeAuthHelpers$ } from './auth-helpers';
 
 const args = process.argv.slice(2);
 const dist = args.find((a) => !a.startsWith('--'));

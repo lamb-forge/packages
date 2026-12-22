@@ -57,6 +57,16 @@ describe('package exports', () => {
     }
   });
 
+  it('the build makes the root files and the command that package.json names', { skip: !built && 'run npm run build first' }, () => {
+    const roots = (pkg.files as string[]).filter((f) => /\.(js|d\.ts)$/.test(f));
+    assert.ok(roots.includes('auth.js') && roots.includes('sign-in.d.ts'));
+    for (const f of roots) assert.ok(existsSync(join(root, f)), f);
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    assert.equal(require(join(root, 'auth.js')), require('@lambforge/sdk/auth'));
+    const cli = readFileSync(join(root, pkg.bin['lambforge-auth-helpers']), 'utf8');
+    assert.ok(cli.startsWith('#!/usr/bin/env node\n'));
+  });
+
   it('a module subpath does not load the other modules', { skip: !built && 'run npm run build first' }, () => {
     const before = new Set(Object.keys(require.cache));
     require(join(root, 'dist', 'billing.js'));

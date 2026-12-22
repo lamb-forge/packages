@@ -102,7 +102,6 @@
   "files": [
     "dist",
     "README.md",
-    "bin",
     "auth.js",
     "auth.d.ts",
     "auth-web.js",
@@ -141,7 +140,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && tsx scripts/root-entries.ts",
     "lint": "tsc --noEmit -p tsconfig.json",
     "test": "tsx --test test/*.test.ts"
   },
@@ -151,7 +150,7 @@
     "rxjs": "^7.8.2"
   },
   "bin": {
-    "lambforge-auth-helpers": "bin/lambforge-auth-helpers.js"
+    "lambforge-auth-helpers": "dist/auth-helpers-cli.js"
   },
   "devDependencies": {
     "firebase": "^13.5.1"
