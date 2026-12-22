@@ -248,6 +248,13 @@ verify(token).subscribe((person) => person.uid); // email, emailVerified, name, 
   must be registered in Settings and your site must load your app there.
 - `auth.start()` errors with a `SignInError` (`error.problem`:
   `not-this-sign-in`, `expired`, `refused`, `unavailable`); `person()` never errors.
+- Your server can sign somebody in without the page (a one-time code of a
+  teacher, an account it has just made): `lf.auth.customToken(uid)` there,
+  `auth.signInWithToken(token)` here. It works once, for 5 minutes, and never
+  counts as two steps. Needs your people kept at Lambforge.
+- Several people in one browser: one `lambforgeSignIn({ ..., slot: 'second' })`
+  for each. Open the return address with the slot the sign-in was started in.
+- `auth.refresh()` after a change (a confirmed e-mail, a new name).
 - `signIn({ returnTo })` = where on your site to land afterwards.
 - `signIn({ twoSteps: true })` (0.1.13) = with a code from an authenticator app;
   the page helps a person who has none to add it. `person.secondFactor` says so.

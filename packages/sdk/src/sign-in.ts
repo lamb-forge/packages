@@ -30,6 +30,9 @@ export interface SignInSettings {
   /** `device` (default): signed in until sign-out, in every tab. `tab`:
       until the tab is closed. */
   remember?: 'device' | 'tab';
+  /** Several people signed in in one browser: each slot is a sign-in of its
+      own (`auth-2`...). Default: one. */
+  slot?: string;
 }
 
 export interface SignedInPerson {
@@ -93,6 +96,8 @@ interface TokenAnswer {
   };
 }
 
+const TICKET_GRANT = 'urn:lambforge:params:oauth:grant-type:ticket';
+
 /** Renew this long before the token ends. */
 const EARLY_MS = 60_000;
 
@@ -147,7 +152,7 @@ export class LambforgeSignIn {
     if (!settings.clientId) {
       throw new Error('Lambforge sign-in: clientId is missing - copy it from Project -> Auth -> Settings');
     }
-    this.key = `lambforge-sign-in:${settings.clientId}`;
+    this.key = `lambforge-sign-in:${settings.clientId}${settings.slot ? `:${settings.slot}` : ''}`;
   }
 
   /**
@@ -155,8 +160,9 @@ export class LambforgeSignIn {
    * afterwards (default: the current one). The browser leaves this page.
    * `twoSteps`: a code from an authenticator app as well; the page helps a
    * person who has none to add it (AI connections need such a sign-in).
+   * `email`: filled in for them.
    */
-  signIn(options: { returnTo?: string; twoSteps?: boolean } = {}): Observable<never> {
+  signIn(options: { returnTo?: string; twoSteps?: boolean; email?: string } = {}): Observable<never> {
     return defer(() => {
       const back = new URL(options.returnTo ?? location.href, location.href);
       const started: Started = {
@@ -180,6 +186,7 @@ export class LambforgeSignIn {
               code_challenge: base64url(new Uint8Array(hash)),
               code_challenge_method: 'S256',
               ...(options.twoSteps ? { acr_values: 'mfa' } : {}),
+              ...(options.email ? { login_hint: options.email } : {}),
             })}`,
           ),
         ),
@@ -202,6 +209,32 @@ export class LambforgeSignIn {
       this.session$.next(this.stored());
       return of(this.session$.value?.person ?? null);
     }).pipe(shareReplay(1)));
+  }
+
+  /**
+   * Signs in with what YOUR server got from `lf.auth.customToken(uid)`: a
+   * one-time code of a teacher, an account your server has just made. No page
+   * is opened. It works once, for five minutes, and never counts as two steps.
+   * Whoever was signed in here is replaced.
+   */
+  signInWithToken(ticket: string): Observable<SignedInPerson> {
+    return this.post('token', { grant_type: TICKET_GRANT, ticket }).pipe(
+      map((a) => this.sessionOf(a)),
+      tap((s) => this.keep(s)),
+      map((s) => s.person),
+    );
+  }
+
+  /**
+   * Asks for new tokens now: after the person confirmed their e-mail or
+   * changed their name, `person()` and the token say so at once.
+   */
+  refresh(): Observable<SignedInPerson | null> {
+    return this.start().pipe(
+      catchError(() => of(null)),
+      switchMap(() => this.renew(true)),
+      map(() => this.stored()?.person ?? null),
+    );
   }
 
   /** Who is signed in (null = nobody), live, also when another tab signs in
@@ -317,12 +350,12 @@ export class LambforgeSignIn {
   }
 
   /** One tab renews at a time; the others take what it stored. */
-  private renew(): Observable<string | null> {
+  private renew(now = false): Observable<string | null> {
     const once = (): Observable<string | null> =>
       defer(() => {
         const s = this.stored();
         if (!s) return of(null);
-        if (this.isFresh(s)) return of(s.accessToken);
+        if (!now && this.isFresh(s)) return of(s.accessToken);
         return this.post('token', { grant_type: 'refresh_token', refresh_token: s.refreshToken }).pipe(
           map((a) => this.sessionOf(a)),
           map((next) => {

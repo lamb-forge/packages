@@ -259,3 +259,47 @@ describe('sign-in: browser', () => {
     assert.equal(await firstValueFrom(make().start()), null);
   });
 });
+
+describe('sign-in given by the server of the app, and slots', () => {
+  it('signs in with the ticket in a body, and never opens the page', async () => {
+    answer = () => tokens(1);
+    const auth = make();
+    const person = await firstValueFrom(auth.signInWithToken('lfat_x'));
+    assert.equal(person.uid, 'u1');
+    assert.equal(calls[0].op, 'token');
+    assert.equal(calls[0].body.get('ticket'), 'lfat_x');
+    assert.match(String(calls[0].body.get('grant_type')), /ticket$/);
+    assert.deepEqual(left, []);
+    assert.equal((await firstValueFrom(auth.person()))?.uid, 'u1');
+  });
+
+  it('a used ticket signs nobody in and nobody out', async () => {
+    answer = () => tokens(1);
+    const auth = make();
+    await firstValueFrom(auth.signInWithToken('lfat_x'));
+    answer = () => new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 });
+    await assert.rejects(firstValueFrom(auth.signInWithToken('lfat_x')), (e: SignInError) => e.problem === 'expired');
+    assert.equal((await firstValueFrom(auth.person()))?.uid, 'u1');
+  });
+
+  it('two slots are two people; signing one out leaves the other', async () => {
+    answer = () => tokens(1);
+    const first = make();
+    const second = lambforgeSignIn({ issuer: ISSUER, clientId: CLIENT, slot: 'two' });
+    await firstValueFrom(first.signInWithToken('a'));
+    assert.equal(await firstValueFrom(second.person()), null);
+    await firstValueFrom(second.signInWithToken('b'));
+    await lastValueFrom(first.signOut());
+    assert.equal(await firstValueFrom(first.token()), null);
+    assert.ok(await firstValueFrom(second.token()));
+  });
+
+  it('refresh asks again at once', async () => {
+    answer = () => tokens(1);
+    const auth = make();
+    await firstValueFrom(auth.signInWithToken('a'));
+    answer = () => tokens(2, undefined, 900, { email_verified: true });
+    assert.equal((await firstValueFrom(auth.refresh()))?.emailVerified, true);
+    assert.equal(calls.at(-1)?.body.get('grant_type'), 'refresh_token');
+  });
+});

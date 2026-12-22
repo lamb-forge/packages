@@ -8,8 +8,11 @@
  *   lf.auth.createUser({ email, password, displayName })      // -> AuthUser
  *   lf.auth.customToken(uid, { role: 'student' })             // -> { token, tenantId }
  *
- * A custom token signs in with `signInWithCustomToken` on an auth whose
- * `tenantId` is the returned tenantId (valid 1 hour).
+ * People kept at Lambforge: the token is one sign-in for
+ * `lambforgeSignIn(...).signInWithToken(token)` (works once, 5 minutes, no
+ * claims of your own). People still at Firebase: it signs in with
+ * `signInWithCustomToken` on an auth whose `tenantId` is the returned tenantId
+ * (valid 1 hour).
  */
 import { Observable, throwError } from 'rxjs';
 import { catchError } from 'rxjs/operators';
@@ -145,8 +148,9 @@ export class AuthUsersApi {
   }
 
   /**
-   * A sign-in token for `uid` (created on first sign-in if new) with your
-   * own claims (no reserved names, at most 900 bytes as JSON).
+   * A sign-in token for `uid`. People kept at Lambforge: an existing person,
+   * no claims. At Firebase: created on first sign-in if new, with your own
+   * claims (no reserved names, at most 900 bytes as JSON).
    */
   customToken(uid: string, claims?: Record<string, unknown>): Observable<AuthCustomToken> {
     if (!UID.test(String(uid ?? ''))) {
