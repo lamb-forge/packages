@@ -11,7 +11,7 @@ import { createRemoteJWKSet, JWTPayload, jwtVerify } from 'jose';
 import { defer, Observable, throwError } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 
-import { audienceOf, signInIssuerOf } from './constants';
+import { audienceIn, audienceOf, signInIssuerOf } from './constants';
 
 export interface LambforgeAuthConfig {
   /** Your project's sign-in page (Project -> Auth -> Settings). */
@@ -19,6 +19,10 @@ export interface LambforgeAuthConfig {
   /** Only for Lambforge's own apps (issuer without `/p/...`): the app whose
       tokens are accepted. */
   clientId?: string;
+  /** Only for a second, third... app of your project: whom its tokens are for
+      (`<issuer>/apps/<client id>`, in the app's settings). Your first app has
+      none. */
+  audience?: string;
   /** Default `<issuer>/jwks.json`. Tests point it at their own keys. */
   jwksUrl?: string;
 }
@@ -83,8 +87,9 @@ export function authConfigFromEnv(
   if (!json) throw new Error('Lambforge Auth: LAMBFORGE_AUTH is missing - copy it from Project -> Auth');
   const given = JSON.parse(json) as Partial<LambforgeAuthConfig> | null;
   const issuer = signInIssuerOf(given?.issuer, given?.clientId);
-  // a project's issuer already names its one app
-  return audienceOf(issuer) === issuer ? { issuer } : { issuer, clientId: given?.clientId };
+  return audienceOf(issuer) === issuer
+    ? { issuer, ...(given?.audience ? { audience: given.audience } : {}) }
+    : { issuer, clientId: given?.clientId };
 }
 
 /**
@@ -100,7 +105,7 @@ export function authConfigFromEnv(
  */
 export function createTokenVerifier(config: LambforgeAuthConfig): (token: string) => Observable<LambforgeIdentity> {
   const issuer = signInIssuerOf(config?.issuer, config?.clientId);
-  const audience = audienceOf(issuer, config.clientId);
+  const audience = config.audience ? audienceIn(issuer, config.audience) : audienceOf(issuer, config.clientId);
   const jwks = createRemoteJWKSet(new URL(config.jwksUrl ?? `${issuer}/jwks.json`));
   return (token) =>
     defer(() => jwtVerify(token, jwks, { issuer, audience, typ: 'at+jwt', algorithms: ['RS256'] })).pipe(

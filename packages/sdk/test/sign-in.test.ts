@@ -125,6 +125,22 @@ describe('auth: the sign-in page of a project', () => {
     }
   });
 
+  it('a second app of a project: its own audience, and no token of the first', async () => {
+    const audience = `${ISSUER}/apps/lfacl_0123456789abcdef01234567`;
+    const config = authConfigFromEnv({ LAMBFORGE_AUTH: JSON.stringify({ issuer: ISSUER, clientId: CLIENT, audience }) });
+    assert.deepEqual(config, { issuer: ISSUER, audience });
+    const second = createTokenVerifier({ ...config, jwksUrl });
+    const first = createTokenVerifier({ issuer: ISSUER, jwksUrl });
+    const ofFirst = await sign(who, { aud: ISSUER, typ: 'at+jwt' });
+    const ofSecond = await sign(who, { aud: audience, typ: 'at+jwt' });
+    assert.ok((await firstValueFrom(second(ofSecond))).uid);
+    await assert.rejects(firstValueFrom(second(ofFirst)), refusedAs('invalid-token'));
+    await assert.rejects(firstValueFrom(first(ofSecond)), refusedAs('invalid-token'));
+    for (const wrong of [`https://auth.lambforge.com/p/${'c'.repeat(24)}/apps/lfacl_1`, `${ISSUER}/apps/`, `${ISSUER}/apps/a/b`]) {
+      assert.throws(() => createTokenVerifier({ issuer: ISSUER, audience: wrong, jwksUrl }), /audience is not an app/);
+    }
+  });
+
   it('LAMBFORGE_AUTH takes the same JSON as the browser', () => {
     assert.deepEqual(authConfigFromEnv({ LAMBFORGE_AUTH: JSON.stringify({ issuer: ISSUER, clientId: CLIENT }) }), { issuer: ISSUER });
     assert.throws(() => authConfigFromEnv({ LAMBFORGE_AUTH: '{"issuer":"https://evil.example/x"}' }), /issuer is missing or wrong/);

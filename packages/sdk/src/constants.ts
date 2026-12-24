@@ -32,7 +32,18 @@ export function signInIssuerOf(value: unknown, clientId: unknown): string {
     : hostedIssuerOf(issuer);
 }
 
-/** Whom an access token of the issuer is for: a project has one app, the
-    accounts have many and a token of one opens no other. */
+/** Whom an access token of the issuer is for: the project's first app, or one
+    app of Lambforge's accounts. A token of one app opens no other. */
 export const audienceOf = (issuer: string, clientId?: string): string =>
   ACCOUNTS_ISSUER.test(issuer) ? `${issuer}/apps/${clientId}` : issuer;
+
+/** A project's second, third... app says itself whom its tokens are for: one
+    app of this issuer, nothing else. */
+export function audienceIn(issuer: string, value: string): string {
+  const audience = value.trim();
+  const app = audience.startsWith(`${issuer}/apps/`) ? audience.slice(`${issuer}/apps/`.length) : '';
+  if (!/^[a-z][a-z0-9_-]{1,60}$/.test(app)) {
+    throw new Error("Lambforge sign-in: audience is not an app of this issuer - copy it from the app's settings");
+  }
+  return audience;
+}

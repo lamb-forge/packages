@@ -265,6 +265,10 @@ verify(token).subscribe({
 });
 ```
 
+**More than one app in the project.** Each app has its own `clientId`, return addresses and
+rules; the people are the same. From the second app on, the settings also hold an
+`audience`: copy the whole JSON of that app, so its server takes only its own sign-ins.
+
 That is all of it. The rest is for when you need it.
 
 ### Browser: options and methods
