@@ -377,6 +377,13 @@ describe('sign-in given by the server of the app, and slots', () => {
     const asked = left.map((l) => new URL(l));
     assert.equal(asked[0].origin + asked[0].pathname, 'https://auth.lambforge.com/authorize');
     assert.deepEqual(asked.map((u) => u.searchParams.get('prompt')), ['select_account', 'login']);
+    // confirm it is you: how fresh and how strong, not "the password again"
+    await lastValueFrom(app.signIn({ confirm: true }), { defaultValue: null });
+    const confirm = new URL(left.pop() as string).searchParams;
+    assert.deepEqual(
+      ['max_age', 'acr_values', 'prompt'].map((k) => confirm.get(k)),
+      ['0', 'mfa', null],
+    );
     let sent: URLSearchParams | undefined;
     g.fetch = async (_: string, init: { body: string }) => {
       sent = new URLSearchParams(init.body);

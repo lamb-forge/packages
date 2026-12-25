@@ -165,11 +165,19 @@ export class LambforgeSignIn {
    * person who has none to add it (AI connections need such a sign-in).
    * `email`: filled in for them. For Lambforge's own apps, where one sign-in
    * serves all: `choose` always asks which account, `again` asks for the
-   * password although they are signed in (your server still checks how old
-   * the sign-in is).
+   * password although they are signed in, `confirm` is "confirm it is you":
+   * two steps made now, but who is signed in in this browser types only the
+   * code (your server still checks how old the sign-in is).
    */
   signIn(
-    options: { returnTo?: string; twoSteps?: boolean; email?: string; choose?: boolean; again?: boolean } = {},
+    options: {
+      returnTo?: string;
+      twoSteps?: boolean;
+      email?: string;
+      choose?: boolean;
+      again?: boolean;
+      confirm?: boolean;
+    } = {},
   ): Observable<never> {
     return defer(() => {
       const back = new URL(options.returnTo ?? location.href, location.href);
@@ -193,7 +201,8 @@ export class LambforgeSignIn {
               nonce: started.nonce,
               code_challenge: base64url(new Uint8Array(hash)),
               code_challenge_method: 'S256',
-              ...(options.twoSteps ? { acr_values: 'mfa' } : {}),
+              ...(options.twoSteps || options.confirm ? { acr_values: 'mfa' } : {}),
+              ...(options.confirm ? { max_age: '0' } : {}),
               ...(options.email ? { login_hint: options.email } : {}),
               ...(options.again ? { prompt: 'login' } : options.choose ? { prompt: 'select_account' } : {}),
             })}`,

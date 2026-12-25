@@ -281,6 +281,7 @@ That is all of it. The rest is for when you need it.
 | `signIn({ returnTo })` | The page of your site to show afterwards |
 | `signIn({ twoSteps: true })` | With a second step; who has none adds it on the page. `person.secondFactor` says so |
 | `signIn({ again: true })` | Asks for the password again |
+| `signIn({ confirm: true })` | Lambforge's own apps: "Confirm it is you". Who is signed in in this browser types only the code, else the whole sign-in with two steps |
 | `signIn({ choose: true })` | Asks which account |
 | `signInWithToken(token)` | One sign-in your server made, without the page (below) |
 | `refresh()` | Reads the person again: a confirmed e-mail, a new name |
