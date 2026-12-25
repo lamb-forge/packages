@@ -1,6 +1,6 @@
 {
   "name": "@lambforge/sdk",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Lambforge from your server with one API key: your bill (plan, infrastructure, AI, invoices), AI usage and budgets, project webhooks, agent sessions and embeddings - RxJS Observables",
   "license": "MIT",
   "main": "dist/index.js",
