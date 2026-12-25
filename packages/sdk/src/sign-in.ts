@@ -52,7 +52,7 @@ export interface SignedInPerson {
 
 /**
  * - `not-this-sign-in`: the answer does not belong to a sign-in started in
- *   this tab (an old link, or somebody else's): start again;
+ *   this browser (an old link, or somebody else's): start again;
  * - `expired`: it took too long, or the page was reloaded: start again;
  * - `refused`: the page refused the request - `message` says why;
  * - `unavailable`: no connection, try later (the person stays signed in).
@@ -78,12 +78,18 @@ interface Session {
   person: SignedInPerson;
 }
 
-/** Kept in the tab while the person is on the page. */
+/**
+ * Kept in this browser while the person is on the page. localStorage and not
+ * the tab's: when the site is installed as an app, a phone opens the way back
+ * in the app's window, also for a sign-in that began in a browser tab.
+ */
 interface Started {
   state: string;
   nonce: string;
   verifier: string;
   returnTo: string;
+  /** ms, by this device's clock */
+  at: number;
 }
 
 interface TokenAnswer {
@@ -102,6 +108,11 @@ const TICKET_GRANT = 'urn:lambforge:params:oauth:grant-type:ticket';
 
 /** Renew this long before the token ends. */
 const EARLY_MS = 60_000;
+
+/** A sign-in nobody finished is forgotten after this long. */
+const STARTED_TTL_MS = 60 * 60_000;
+/** Sign-ins on their way at once, one per tab. */
+const STARTED_MAX = 10;
 
 const base64url = (bytes: Uint8Array): string =>
   btoa(String.fromCharCode(...bytes))
@@ -187,8 +198,9 @@ export class LambforgeSignIn {
         verifier: random(),
         // only an address of this site: never a redirect to elsewhere
         returnTo: back.origin === location.origin ? back.href : location.origin,
+        at: Date.now(),
       };
-      sessionStorage.setItem(this.key + ':started', JSON.stringify(started));
+      this.keepStarted([...this.allStarted(), started].slice(-STARTED_MAX));
       return defer(() => crypto.subtle.digest('SHA-256', new TextEncoder().encode(started.verifier))).pipe(
         tap((hash) =>
           location.assign(
@@ -349,15 +361,31 @@ export class LambforgeSignIn {
         );
   }
 
+  private allStarted(): Started[] {
+    const all = parsed<Started[]>(localStorage.getItem(this.key + ':started'));
+    return Array.isArray(all) ? all.filter((s) => Date.now() - s.at < STARTED_TTL_MS) : [];
+  }
+
+  private keepStarted(all: Started[]): void {
+    if (all.length) localStorage.setItem(this.key + ':started', JSON.stringify(all));
+    else localStorage.removeItem(this.key + ':started');
+  }
+
+  /** The sign-in this answer is for. Answers once. */
+  private takeStarted(state: string | null): Started | undefined {
+    const all = this.allStarted();
+    this.keepStarted(all.filter((s) => s.state !== state));
+    return all.find((s) => s.state === state);
+  }
+
   private finish(here: URL): Observable<SignedInPerson | null> {
     const q = here.searchParams;
-    const started = parsed<Started>(sessionStorage.getItem(this.key + ':started'));
-    sessionStorage.removeItem(this.key + ':started');
+    const started = this.takeStarted(q.get('state'));
     // the code leaves the address bar and the history at once
     const clean = new URL(this.redirectUri());
     history.replaceState(null, '', clean.pathname + clean.search);
     this.session$.next(this.stored());
-    if (!started || q.get('state') !== started.state || q.get('iss') !== this.issuer) {
+    if (!started || q.get('iss') !== this.issuer) {
       return throwError(() => new SignInError('not-this-sign-in', 'This answer is not for a sign-in started here'));
     }
     if (q.has('error')) {

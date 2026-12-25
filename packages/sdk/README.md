@@ -251,6 +251,9 @@ auth.token().subscribe((token) =>                   // call your API as the pers
 Your site must load your app at the return address: `person()` finishes the sign-in
 there and takes the person back to the page they came from.
 
+A site installed on a phone works the same: the phone may open the return address in the
+installed app although the sign-in began in a browser tab, and it finishes there.
+
 **3. The server.** Set `LAMBFORGE_AUTH` to
 `{"issuer":"https://auth.lambforge.com/p/<project id>"}`.
 

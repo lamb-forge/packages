@@ -3,6 +3,8 @@
 Canonical: graphql-server `docs/features/lambforge-auth.md` and `hosted-sign-in.md`. One way to sign in, no Firebase (since 0.2.0):
 
 - `/sign-in` (browser): OpenID Connect, code + PKCE, against the project's page on auth.lambforge.com.
+  A sign-in on its way (state, nonce, verifier, `returnTo`) is in localStorage under its `state`, for an hour, taken once:
+  Android opens the return address in the window of the installed app, which has another sessionStorage than the tab.
 - `/auth` (server): `createTokenVerifier` checks the page's access token. All projects share one signing key, so the issuer check (`hostedIssuerOf`) is what keeps them apart.
 - `/mcp-connections`: the AI connections client; the person's token goes as an argument.
 - `lf.auth` (`auth-users.ts`): the project's people with an API key.

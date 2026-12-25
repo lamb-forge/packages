@@ -266,8 +266,40 @@ describe('sign-in: browser', () => {
 
   it('returnTo never leads to another site', async () => {
     await lastValueFrom(make().signIn({ returnTo: 'https://evil.example/x' }), { defaultValue: null });
-    const kept = JSON.parse([...(g.sessionStorage as Store).data.values()][0]);
-    assert.equal(kept.returnTo, SITE);
+    const kept = JSON.parse([...(g.localStorage as Store).data.values()][0]);
+    assert.equal(kept[0].returnTo, SITE);
+  });
+
+  it('is finished by the window of the installed app, once', async () => {
+    await lastValueFrom(make().signIn(), { defaultValue: null });
+    const q = new URL(left.pop() as string).searchParams;
+    const back = `${SITE}/callback?code=c1&state=${q.get('state')}&iss=${encodeURIComponent(ISSUER)}`;
+    answer = () => tokens(1, q.get('nonce') as string);
+    g.sessionStorage = new Store(); // another window
+    open(back);
+    assert.equal((await firstValueFrom(make().start()))?.uid, 'u1');
+    assert.deepEqual(left, [`${SITE}/shop?x=1`]);
+    assert.equal((g.localStorage as Store).getItem(`lambforge-sign-in:${CLIENT}:started`), null);
+    open(back);
+    await assert.rejects(firstValueFrom(make().start()), (e: SignInError) => e.problem === 'not-this-sign-in');
+    assert.equal(calls.length, 1);
+  });
+
+  it('two tabs signing in at once both finish; one left for an hour does not', async (t) => {
+    const began: URLSearchParams[] = [];
+    for (let i = 0; i < 3; i++) {
+      await lastValueFrom(make().signIn(), { defaultValue: null });
+      began.push(new URL(left.pop() as string).searchParams);
+    }
+    const finish = (q: URLSearchParams) => {
+      answer = () => tokens(1, q.get('nonce') as string);
+      open(`${SITE}/callback?code=c&state=${q.get('state')}&iss=${encodeURIComponent(ISSUER)}`);
+      return firstValueFrom(make().start());
+    };
+    assert.equal((await finish(began[1]))?.uid, 'u1');
+    assert.equal((await finish(began[0]))?.uid, 'u1');
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 60 * 60_000 });
+    await assert.rejects(finish(began[2]), (e: SignInError) => e.problem === 'not-this-sign-in');
   });
 
   it('renews an old token; a page reload keeps the person', async () => {
