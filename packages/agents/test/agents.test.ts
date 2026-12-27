@@ -314,6 +314,52 @@ describe('events', () => {
     const events = await lastValueFrom(client.agent('a').conversation().send('hi').pipe(toArray()));
     assert.deepEqual(events.map((e) => e.seq), [1, 2, 3]);
   });
+
+  const polled = (answers: (() => { status: number; json: () => Promise<unknown> })[]) => {
+    let reads = 0;
+    const fetch = async (_url: string, init: { body: string }) => {
+      if (op(JSON.parse(init.body).query) === 'sendAgentMessage') {
+        const sent = { conversationId: 'c1', runId: 'r1', seq: 2 };
+        return { status: 200, json: async () => ({ data: { sendAgentMessage: sent } }) };
+      }
+      return answers[Math.min(reads++, answers.length - 1)]();
+    };
+    const client = new AgentClient({
+      fetch: fetch as never,
+      getToken: () => 'S',
+      WebSocket: false,
+      pollIntervalMs: 20,
+    });
+    return {
+      reads: () => reads,
+      run: () => lastValueFrom(client.agent('a').conversation().send('hi').pipe(toArray())),
+    };
+  };
+  const events = (...list: unknown[]) => () => ({
+    status: 200,
+    json: async () => ({ data: { agentConversationEvents: list } }),
+  });
+
+  it('a lost read is asked again: the run is still going on', async () => {
+    const { run } = polled([
+      events(ev(1, 'message'), ev(2, 'run-started')),
+      // what a proxy answers when its connection is reset
+      () => ({ status: 500, json: async () => ({ statusCode: 500 }) }),
+      () => {
+        throw new TypeError('fetch failed');
+      },
+      events(ev(3, 'done')),
+    ]);
+    assert.deepEqual((await run()).map((e) => e.seq), [1, 2, 3]);
+  });
+
+  it('a refused read is not asked again', async () => {
+    const { run, reads } = polled([
+      () => ({ status: 200, json: async () => ({ errors: [{ message: 'agent-unavailable: not published' }] }) }),
+    ]);
+    await assert.rejects(run(), (e: LambforgeError) => e.code === 'agent-unavailable');
+    assert.equal(reads(), 1);
+  });
 });
 
 describe('verifyAgentAssertion (node)', () => {

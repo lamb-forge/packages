@@ -56,7 +56,8 @@ chat.send('Which invoices are overdue?').subscribe((event) => {
 then `done` or `error`) and completes. Events arrive in order without
 duplicates; a dropped connection reconnects and catches up. Without a
 WebSocket (`WebSocket: false`, or Node < 22 without the `ws` package) the
-client polls.
+client polls. A read lost on the way (no connection, a 5xx) is repeated for
+about 45 seconds: the run goes on without you.
 
 While the model writes, the WebSocket also delivers `delta` events:
 `data.text` is the **whole** text written so far (replace, don't append),

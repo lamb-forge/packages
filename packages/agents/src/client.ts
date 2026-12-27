@@ -13,6 +13,7 @@ import {
   concatMap,
   finalize,
   map,
+  retry,
   shareReplay,
   switchMap,
   take,
@@ -96,6 +97,15 @@ export interface AgentClientOptions {
 const RENEW_BEFORE_MS = 60_000;
 const DEVICE_KEY = 'lambforge.agents.device';
 const RECONNECT_MAX_MS = 15_000;
+/** Reading events again after a lost request: about 45 s in all. */
+const READ_TRIES = 6;
+
+const backoff = (attempt: number): number =>
+  Math.min(RECONNECT_MAX_MS, 1000 * 2 ** attempt) * (0.75 + Math.random() / 2);
+
+/** The request was lost on the way; the server refused nothing. */
+const isLost = (e: LambforgeError): boolean =>
+  e?.code === 'network' && (!e.status || e.status >= 500);
 
 /**
  * The visitor side, browser or Node: the agents of a session, their
@@ -348,28 +358,37 @@ export class AgentClient {
             DOCS.events,
             { conversationId, afterSeq: last },
             'agentConversationEvents',
-          ).subscribe({
-            next: (list) => {
-              list.forEach((e) => held.set(e.seq, e));
-              flush();
-              // the server has nothing in between: deliver what is held
-              if (held.size && !list.length) {
-                last = Math.min(...held.keys()) - 1;
+          )
+            // a read may be repeated: the run goes on without us
+            .pipe(
+              retry({
+                count: READ_TRIES,
+                delay: (e, n) =>
+                  isLost(e) ? timer(backoff(n - 1)) : throwError(() => e),
+              }),
+            )
+            .subscribe({
+              next: (list) => {
+                list.forEach((e) => held.set(e.seq, e));
                 flush();
-              }
-            },
-            error: (e) => {
-              catching = false;
-              subscriber.error(e);
-            },
-            complete: () => {
-              catching = false;
-              if (again) {
-                again = false;
-                catchUp();
-              }
-            },
-          }),
+                // the server has nothing in between: deliver what is held
+                if (held.size && !list.length) {
+                  last = Math.min(...held.keys()) - 1;
+                  flush();
+                }
+              },
+              error: (e) => {
+                catching = false;
+                subscriber.error(e);
+              },
+              complete: () => {
+                catching = false;
+                if (again) {
+                  again = false;
+                  catchUp();
+                }
+              },
+            }),
         );
       };
 
@@ -419,8 +438,7 @@ export class AgentClient {
                   subscriber.error(e);
                   return;
                 }
-                const wait = Math.min(RECONNECT_MAX_MS, 1000 * 2 ** attempt++);
-                subs.add(timer(wait * (0.75 + Math.random() / 2)).subscribe(connect));
+                subs.add(timer(backoff(attempt++)).subscribe(connect));
               },
               complete: () => subscriber.complete(),
             }),
