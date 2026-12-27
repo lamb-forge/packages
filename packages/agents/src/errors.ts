@@ -12,6 +12,10 @@ export type AgentErrorCode =
   | 'embeddings-off'
   /** the month's embedding tokens are used up */
   | 'embeddings-cap-reached'
+  /** the project's plan has no audio agents */
+  | 'audio-off'
+  /** the month's minutes of sound are used up */
+  | 'audio-cap-reached'
   | 'internal'
   | 'unauthorized'
   | 'bad-request'
@@ -50,6 +54,8 @@ export type AgentErrorCode =
 const SERVER_CODES: AgentErrorCode[] = [
   'embeddings-off',
   'embeddings-cap-reached',
+  'audio-off',
+  'audio-cap-reached',
   'limit-reached',
   'cap-reached',
   'agent-unavailable',
@@ -90,6 +96,10 @@ export const ERROR_HINTS: Record<AgentErrorCode, string> = {
     "The project's plan has no Embeddings API - choose a plan with it in the dashboard (Billing).",
   'embeddings-cap-reached':
     "This month's embedding tokens are used up - wait for the next month or choose a bigger plan.",
+  'audio-off':
+    "The project's plan has no audio agents - choose a plan with them in the dashboard (Billing).",
+  'audio-cap-reached':
+    "This month's minutes of sound are used up - wait for the next month or choose a bigger plan.",
   internal: 'Lambforge failed on its side - try again; if it keeps failing, contact support with the time of the call.',
   unauthorized:
     'The key or session was refused - check you send the right key (lfk_ on servers, a session token in browsers) and that it is not revoked.',
@@ -100,8 +110,8 @@ export const ERROR_HINTS: Record<AgentErrorCode, string> = {
     'The agent does not take files - turn on "Visitors may attach files" in the agent\'s Publish settings.',
   'attachments-unsupported':
     "The agent's model cannot read this kind of file - send another kind or pick a model that reads it.",
-  'attachment-invalid': 'Only images, PDF and text files can be attached - convert the file first.',
-  'attachment-too-large': 'The file is too large (images 5 MB, PDF 10 MB, text 1 MB) - send a smaller one.',
+  'attachment-invalid': 'Only images, PDF and text files can be attached (sound to an audio agent) - convert the file first.',
+  'attachment-too-large': 'The file is too large (images 5 MB, PDF 10 MB, text 1 MB, sound 15 MB) - send a smaller one.',
   'attachment-limit': 'At most 5 files and 15 MB go with one message - send the rest with another message.',
   'attachment-missing': 'An uploaded file was not found - upload it again (uploadAttachment) and send its new id.',
   'attachment-not-uploaded': 'A file slot was never filled - upload the bytes before sending its id.',

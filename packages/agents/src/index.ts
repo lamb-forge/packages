@@ -1,5 +1,6 @@
 export {
   ACCEPTED_ATTACHMENT_TYPES,
+  ACCEPTED_SOUND_TYPES,
   ATTACHMENT_LIMITS,
   attachmentsProblem,
   attachmentTypeFromName,

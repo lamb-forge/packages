@@ -21,7 +21,12 @@ import {
   toArray,
 } from 'rxjs/operators';
 
-import { attachmentBytes, attachmentTypeFromName, putAttachment$ } from './attachments';
+import {
+  attachmentBytes,
+  attachmentTypeFromName,
+  bareType,
+  putAttachment$,
+} from './attachments';
 import { DOCS } from './documents';
 import { LambforgeError } from './errors';
 import {
@@ -232,7 +237,8 @@ export class AgentClient {
   uploadAttachment(agent: string, file: AttachmentInput): Observable<AttachmentUpload> {
     return defer(() => {
       const bytes = attachmentBytes(file.data);
-      const mimeType = file.mimeType || bytes.type || attachmentTypeFromName(file.name);
+      const mimeType =
+        bareType(file.mimeType) || bytes.type || attachmentTypeFromName(file.name);
       if (!mimeType) {
         throw new LambforgeError(
           `Attachment ${file.name}: give its mimeType`,

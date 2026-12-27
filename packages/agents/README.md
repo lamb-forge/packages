@@ -155,6 +155,28 @@ agent's model must read the kind, or the send fails with
 (`message.attachments`), and `EmbedAgent.allowAttachments` says whether to
 show a paperclip.
 
+## Sound into text (audio agents)
+
+An agent of the kind **Audio** (AI -> Agents, a plan with audio agents)
+writes down the sound it gets. One sound file with each message; the text is
+an optional hint (names, special words):
+
+```ts
+client
+  .agent('LISTENER')
+  .conversation()
+  .send('', { attachments: [{ name: 'part.webm', data: recordedBlob }] })
+  .subscribe(handle);
+```
+
+The answer's `text` is what was said (empty = nobody spoke) and its `data`
+is `{ seconds, language, segments: [{ start, end, text }] }`, in seconds from
+the start of the file. WebM, MP4 / M4A, OGG, MP3 and WAV up to 15 MB. The
+sound is deleted as soon as the text is ready. The language is the agent's,
+or the session's: `sessions.create({ ..., variables: { language: 'bg' } })`.
+Errors: `audio-off` (not in the plan), `audio-cap-reached` (the month's
+minutes are used up).
+
 ## On your MCP server: who is asking (`signed` agents)
 
 ```ts
@@ -505,6 +527,7 @@ lf.budgets.set({ scope: 'default', daily: 1 }).subscribe({
 | `agent-unavailable`, `session-expired`, `credential-expired`, `unauthorized` | session and agent |
 | `aborted`, `timeout`, `internal`, `network`, `bad-request` | the run / the call |
 | `embeddings-off`, `embeddings-cap-reached` | the Embeddings API |
+| `audio-off`, `audio-cap-reached` | audio agents: the plan, the month's minutes |
 | `attachments-off`, `attachments-unsupported`, `attachment-invalid`, `attachment-too-large`, `attachment-limit`, `attachment-missing`, `attachment-not-uploaded` | files |
 | `output-invalid`, `session-option-refused`, `webhook-invalid` | structured output, session options, webhooks |
 | `scope-missing`, `wrong-key-kind`, `wrong-project`, `unknown-agent`, `origin-not-allowed`, `pass-agent-id` | the agent key refused the call |

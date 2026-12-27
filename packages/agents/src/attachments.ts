@@ -18,12 +18,22 @@ export const ACCEPTED_ATTACHMENT_TYPES = [
   'application/yaml',
 ];
 
+/** Sound: only for an audio agent, one file with each message. */
+export const ACCEPTED_SOUND_TYPES = [
+  'audio/webm',
+  'audio/mp4',
+  'audio/ogg',
+  'audio/mpeg',
+  'audio/wav',
+];
+
 const MB = 1024 * 1024;
 /** The API's limits, to refuse a file before uploading it. */
 export const ATTACHMENT_LIMITS = {
   imageBytes: 5 * MB,
   pdfBytes: 10 * MB,
   textBytes: 1 * MB,
+  audioBytes: 15 * MB,
   perMessage: 5,
   bytesPerMessage: 15 * MB,
 };
@@ -43,11 +53,20 @@ const TYPE_BY_EXTENSION: Record<string, string> = {
   json: 'application/json',
   yaml: 'application/yaml',
   yml: 'application/yaml',
+  webm: 'audio/webm',
+  m4a: 'audio/mp4',
+  ogg: 'audio/ogg',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
 };
 
 /** A file's type from its name (`notes.md` -> `text/markdown`), or undefined. */
 export const attachmentTypeFromName = (name: string): string | undefined =>
   TYPE_BY_EXTENSION[String(name ?? '').split('.').pop()?.toLowerCase() ?? ''];
+
+/** A recorder says `audio/webm;codecs=opus`; the API takes `audio/webm`. */
+export const bareType = (type?: string): string | undefined =>
+  type?.split(';')[0].trim().toLowerCase() || undefined;
 
 /**
  * Why the API would refuse these files (the `AgentErrorCode`), or null:
@@ -60,13 +79,16 @@ export function attachmentsProblem(
   if (files.length > ATTACHMENT_LIMITS.perMessage) return 'attachment-limit';
   let total = 0;
   for (const file of files) {
-    const type = file.type || attachmentTypeFromName(file.name);
-    if (!type || !ACCEPTED_ATTACHMENT_TYPES.includes(type)) return 'attachment-invalid';
+    const type = bareType(file.type) || attachmentTypeFromName(file.name);
+    if (!type || ![...ACCEPTED_ATTACHMENT_TYPES, ...ACCEPTED_SOUND_TYPES].includes(type))
+      return 'attachment-invalid';
     const max = type.startsWith('image/')
       ? ATTACHMENT_LIMITS.imageBytes
       : type === 'application/pdf'
         ? ATTACHMENT_LIMITS.pdfBytes
-        : ATTACHMENT_LIMITS.textBytes;
+        : type.startsWith('audio/')
+          ? ATTACHMENT_LIMITS.audioBytes
+          : ATTACHMENT_LIMITS.textBytes;
     if (file.size > max) return 'attachment-too-large';
     total += file.size;
   }
@@ -96,7 +118,7 @@ const fromBase64 = (value: string): Uint8Array => {
 };
 
 export function attachmentBytes(data: AttachmentInput['data']): AttachmentBytes {
-  if (isBlob(data)) return { body: data, size: data.size, type: data.type || undefined };
+  if (isBlob(data)) return { body: data, size: data.size, type: bareType(data.type) };
   if (typeof data === 'string') {
     const body = fromBase64(data);
     const type = data.match(/^data:([^;,]+)[;,]/)?.[1];

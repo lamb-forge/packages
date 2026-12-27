@@ -4,7 +4,11 @@ import { firstValueFrom, lastValueFrom, toArray } from 'rxjs';
 
 import { AgentClient, LambforgeError } from '../src';
 import { attachmentBytes } from '../src/attachments';
-import { attachmentsProblem, attachmentTypeFromName } from '../src';
+import {
+  ACCEPTED_ATTACHMENT_TYPES,
+  attachmentsProblem,
+  attachmentTypeFromName,
+} from '../src';
 import { errorFromGraphQL } from '../src/errors';
 import { fakeFetch, op } from './helpers';
 
@@ -104,6 +108,17 @@ describe('attachments (feature chat-attachments)', () => {
     const sent = h.calls.find((c) => op(c.query) === 'sendAgentMessage');
     assert.deepEqual(sent?.variables.attachments, uploads.map((_, i) => `f${n - 1 + i}`));
     assert.equal(sent?.variables.text, 'read the receipt');
+  });
+
+  it('takes a recording as the browser names it, with its limit (audio agents)', () => {
+    const recorded = new Blob(['x'], { type: 'audio/webm;codecs=opus' });
+    assert.equal(attachmentBytes(recorded).type, 'audio/webm');
+    assert.equal(attachmentTypeFromName('call.m4a'), 'audio/mp4');
+    const sound = (size: number) => [{ name: 'a', type: 'audio/webm;codecs=opus', size }];
+    assert.equal(attachmentsProblem(sound(15 * 1024 * 1024)), null);
+    assert.equal(attachmentsProblem(sound(15 * 1024 * 1024 + 1)), 'attachment-too-large');
+    // a chat's file picker does not offer sound
+    assert.equal(ACCEPTED_ATTACHMENT_TYPES.some((t) => t.startsWith('audio/')), false);
   });
 
   it('a message without files sends no attachments variable', async () => {

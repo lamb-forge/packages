@@ -19,6 +19,13 @@ graphql-server `docs/features/embeddable-agents.md`).
 | `verifyAgentAssertion` (`@lambforge/agents/node`, node:crypto only): ES256 against `<url>/agents/jwks.json` (10 min cache, refetch on an unknown kid), `iss lambforge`, `typ agent-assertion`, `exp`/`nbf` with 30 s skew, `pid`, optional `aud` | `src/node.ts` |
 | Errors: `LambforgeError.code` from the server's message prefixes | `src/errors.ts` |
 
+## Sound (graphql-server feature audio-agents)
+
+`ACCEPTED_SOUND_TYPES` + `ATTACHMENT_LIMITS.audioBytes`; kept out of
+`ACCEPTED_ATTACHMENT_TYPES`, which is what the chat widget's file picker
+offers. `bareType` drops the codec a recorder adds (`audio/webm;codecs=opus`):
+the API and the signed URL know only `audio/webm`.
+
 ## Test
 
 `npm test -w @lambforge/agents` (node:test via tsx): 22 tests - key and
