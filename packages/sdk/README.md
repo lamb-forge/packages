@@ -268,6 +268,16 @@ verify(token).subscribe({
 });
 ```
 
+**People who administer your app.** Give them their rights only while
+`person.confirmedUntil` (seconds since epoch) is ahead: two steps, not older than your app
+asks for (Project -> Auth -> Security, 12 hours at first). When it has passed, show a button that
+calls `signIn({ confirm: true })`. Check it on the server, at every request.
+
+```ts
+const mayAdminister = (person: LambforgeIdentity) =>
+  isAdmin(person.uid) && (person.confirmedUntil ?? 0) * 1000 > Date.now();
+```
+
 **More than one app in the project.** Each app has its own `clientId`, return addresses and
 rules; the people are the same. From the second app on, the settings also hold an
 `audience`: copy the whole JSON of that app, so its server takes only its own sign-ins.
@@ -284,7 +294,7 @@ That is all of it. The rest is for when you need it.
 | `signIn({ returnTo })` | The page of your site to show afterwards |
 | `signIn({ twoSteps: true })` | With a second step; who has none adds it on the page. `person.secondFactor` says so |
 | `signIn({ again: true })` | Asks for the password again |
-| `signIn({ confirm: true })` | Lambforge's own apps: "Confirm it is you". Who is signed in in this browser types only the code, else the whole sign-in with two steps |
+| `signIn({ confirm: true })` | "Confirm it is you", before something sensitive. In Lambforge's own apps who is signed in in this browser types only the code; else the whole sign-in with two steps |
 | `signIn({ choose: true })` | Asks which account |
 | `signInWithToken(token)` | One sign-in your server made, without the page (below) |
 | `refresh()` | Reads the person again: a confirmed e-mail, a new name |

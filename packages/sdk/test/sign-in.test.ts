@@ -53,6 +53,21 @@ describe('auth: the sign-in page of a project', () => {
     );
   });
 
+  it('says until when somebody may administer', async () => {
+    const verify = createTokenVerifier({ issuer: ISSUER, jwksUrl });
+    const of = async (over: object) => {
+      const p = await firstValueFrom(verify(await sign({ ...who, ...over }, { aud: ISSUER, typ: 'at+jwt' })));
+      return [p.confirmSeconds, p.confirmedUntil];
+    };
+    assert.deepEqual(await of({}), [43200, 100 + 43200]);
+    assert.deepEqual(await of({ confirm_max_age: 3600 }), [3600, 3700]);
+    // one step, no time of the sign-in, an AI connection: never
+    assert.deepEqual(await of({ amr: ['user'] }), [43200, undefined]);
+    assert.deepEqual(await of({ auth_time: undefined }), [43200, undefined]);
+    const lf_mcp = { cid: 'c', pid: PID, lambda: 'mcp', scope: 'READ' };
+    assert.deepEqual(await of({ lf_mcp }), [43200, undefined]);
+  });
+
   it("refuses the ID token, another project's token (same key) and an old one", async () => {
     const verify = createTokenVerifier({ issuer: ISSUER, jwksUrl });
     const other = ISSUER.replace(PID, OTHER);

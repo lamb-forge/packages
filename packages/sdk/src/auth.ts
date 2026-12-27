@@ -40,6 +40,12 @@ export interface LambforgeIdentity {
   authTime?: number;
   /** A second factor was used for this sign-in. */
   secondFactor: boolean;
+  /** For how many seconds a second step counts for the app's administrators:
+      a setting of the app on Lambforge (12 hours when nobody changed it). */
+  confirmSeconds: number;
+  /** Two steps, and still fresh until then (seconds since epoch): let somebody
+      administer while this is ahead, else ask them to confirm it is them. */
+  confirmedUntil?: number;
   /** The app's own session on the sign-in page. Two apps opened from one
       sign-in share `authTime`; this tells them apart. */
   sessionId?: string;
@@ -137,10 +143,15 @@ const connectionOf = (claim: unknown): AiConnection | undefined => {
   };
 };
 
+/** A page that does not say yet. */
+const CONFIRM_SECONDS = 12 * 3600;
+
 const identityOf = (payload: JWTPayload): LambforgeIdentity => {
   if (!payload.sub) throw new LambforgeAuthError('Token without subject', 'no-subject');
   const amr = payload['amr'];
   const authTime = Number(payload['auth_time']);
+  const secondFactor = Array.isArray(amr) && amr.includes('mfa');
+  const confirmSeconds = Number(payload['confirm_max_age']) || CONFIRM_SECONDS;
   const connection = connectionOf(payload['lf_mcp']);
   const actor = (payload['act'] as { sub?: unknown } | undefined)?.sub;
   return {
@@ -151,7 +162,9 @@ const identityOf = (payload: JWTPayload): LambforgeIdentity => {
     picture: payload['picture'] as string | undefined,
     signInProvider: payload['idp'] as string | undefined,
     authTime: Number.isFinite(authTime) ? authTime : undefined,
-    secondFactor: Array.isArray(amr) && amr.includes('mfa'),
+    secondFactor,
+    confirmSeconds,
+    ...(secondFactor && authTime > 0 && !connection ? { confirmedUntil: authTime + confirmSeconds } : {}),
     ...(typeof payload['sid'] === 'string' ? { sessionId: payload['sid'] } : {}),
     ...(connection ? { connection } : {}),
     ...(typeof actor === 'string' && actor ? { actor } : {}),
