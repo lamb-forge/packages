@@ -91,6 +91,7 @@ export const STORAGE_DOCS = {
   finish: `mutation ($projectId: String!, $id: String!, $parts: [ObjectStorageUploadedPart!]) { finishProjectUpload(projectId: $projectId, id: $id, parts: $parts) { ${STORED_FILE} } }`,
   cancel: `mutation ($projectId: String!, $id: String!) { cancelProjectUpload(projectId: $projectId, id: $id) }`,
   list: `query ($projectId: String!, $bucket: String!, $folder: String, $first: Int, $after: String) { projectStorageFiles(projectId: $projectId, bucket: $bucket, folder: $folder, first: $first, after: $after) { folders files { ${STORED_FILE} } next } }`,
-  link: `query ($projectId: String!, $bucket: String!, $key: String!, $seconds: Int, $saveAs: String) { projectStorageLink(projectId: $projectId, bucket: $bucket, key: $key, seconds: $seconds, saveAs: $saveAs) { url expiresAt } }`,
+  link: `query ($projectId: String!, $bucket: String!, $key: String!, $seconds: Int, $saveAs: String, $type: String) { projectStorageLink(projectId: $projectId, bucket: $bucket, key: $key, seconds: $seconds, saveAs: $saveAs, type: $type) { url expiresAt } }`,
+  links: `query ($projectId: String!, $bucket: String!, $files: [ObjectStorageLinkFor!]!, $seconds: Int) { projectStorageLinks(projectId: $projectId, bucket: $bucket, files: $files, seconds: $seconds) { url expiresAt } }`,
   remove: `mutation ($projectId: String!, $bucket: String!, $keys: [String!]!) { deleteProjectFiles(projectId: $projectId, bucket: $bucket, keys: $keys) }`,
 };

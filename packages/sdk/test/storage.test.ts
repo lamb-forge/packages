@@ -134,7 +134,7 @@ describe('lf.storage - the files of the project (scopes storage:*)', () => {
   it('wire operations', () => {
     assert.deepEqual(Object.values(STORAGE_DOCS).map(op), [
       'projectObjectStorage', 'createProjectBucket', 'startProjectUpload', 'finishProjectUpload',
-      'cancelProjectUpload', 'projectStorageFiles', 'projectStorageLink', 'deleteProjectFiles',
+      'cancelProjectUpload', 'projectStorageFiles', 'projectStorageLink', 'projectStorageLinks', 'deleteProjectFiles',
     ]);
   });
 
@@ -176,7 +176,36 @@ describe('lf.storage - the files of the project (scopes storage:*)', () => {
     assert.deepEqual(link, { projectId: 'p1', bucket: 'files', key: 'a/b.txt', seconds: 60, saveAs: 'b.txt' });
     assert.deepEqual(remove, { projectId: 'p1', bucket: 'files', keys: ['a', 'b'] });
     await assert.rejects(lastValueFrom(files.delete()), /which files/);
-    await assert.rejects(lastValueFrom(readLink('https://s/gone', memory().fetch)), /did not open \(403\)/);
+    await assert.rejects(lastValueFrom(readLink('https://s/gone', memory())), /did not open \(403\)/);
+  });
+
+  it('many links with one request, none for none', async () => {
+    const { api, calls } = lfWith(() => data('projectStorageLinks', [{ url: 'https://s/1', expiresAt: '' }]));
+    const files = api.bucket('files');
+    assert.deepEqual(await lastValueFrom(files.links([])), []);
+    assert.equal(work(calls).length, 0);
+    await lastValueFrom(files.links([{ key: 'a', type: 'image/png' }, { key: 'b', saveAs: '' }], { seconds: 60 }));
+    assert.deepEqual(work(calls)[0].variables, {
+      projectId: 'p1',
+      bucket: 'files',
+      files: [{ key: 'a', type: 'image/png' }, { key: 'b' }],
+      seconds: 60,
+    });
+  });
+
+  it('the start of a file asks for no more than that', async () => {
+    const asked: unknown[] = [];
+    const answering = (status: number): BytesFetch => async (_, init) => {
+      asked.push(init.headers);
+      return { status, headers: { get: () => null }, arrayBuffer: async () => new ArrayBuffer(16) };
+    };
+    const first = (status: number) => lastValueFrom(readLink('https://s/x', { fetch: answering(status), first: 16 }));
+    assert.equal((await first(206)).length, 16);
+    assert.deepEqual(asked, [{ range: 'bytes=0-15' }]);
+    // an empty file
+    assert.equal((await first(416)).length, 0);
+    const gone = await first(404).catch((e) => e);
+    assert.equal(gone.status, 404);
   });
 
   it('a refusal carries its problem', async () => {

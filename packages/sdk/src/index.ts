@@ -19,6 +19,7 @@ export type { SentPart, StorageUpload, UploadProgress } from './storage';
 export { StorageApi, StorageBucket, storageProblemOf } from './storage-api';
 export type {
   NewUpload,
+  OpenAs,
   StoredFile,
   StorageLink,
   StoragePage,

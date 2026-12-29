@@ -190,10 +190,20 @@ export const sendFile = (
     );
   });
 
-/** Reads what a link opens. */
-export const readLink = (url: string, get?: BytesFetch): Observable<Uint8Array> =>
-  defer(() => (get ?? (fetch as unknown as BytesFetch))(url, { method: 'GET' })).pipe(
+/** Reads what a link opens: all of it, or its `first` bytes. */
+export const readLink = (
+  url: string,
+  { fetch: get, first }: { fetch?: BytesFetch; first?: number } = {},
+): Observable<Uint8Array> =>
+  defer(() =>
+    (get ?? (fetch as unknown as BytesFetch))(url, {
+      method: 'GET',
+      ...(first ? { headers: { range: `bytes=0-${first - 1}` } } : {}),
+    }),
+  ).pipe(
     switchMap((answer) => {
+      // an empty file has no first bytes
+      if (first && answer.status === 416) return of(new ArrayBuffer(0));
       if (!ok(answer.status)) {
         throw sdkError(`storage: the file did not open (${answer.status})`, 'bad-request', answer.status);
       }

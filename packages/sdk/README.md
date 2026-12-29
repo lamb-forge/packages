@@ -233,7 +233,8 @@ const files = lf.storage.bucket('files');
 files.upload('reports/2026-12.pdf', bytes, { type: 'application/pdf' }); // -> { key, size, updatedAt }
 files.list({ folder: 'reports/' });                  // -> { folders, files, next }
 files.link('reports/2026-12.pdf', { seconds: 600 }); // -> { url, expiresAt }: opens without a key
-files.read('reports/2026-12.pdf');                   // -> Uint8Array
+files.links([{ key: 'a.png' }, { key: 'b.pdf', saveAs: 'Report.pdf' }]); // many with one request
+files.read('reports/2026-12.pdf');                   // -> Uint8Array; { first: 16 } = its start
 files.delete('reports/2026-12.pdf');                 // -> 1
 lf.storage.status();                                 // -> { usedBytes, maxBytes, buckets, ... }
 ```

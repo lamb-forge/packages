@@ -8,7 +8,7 @@
  *   files.upload('reports/2026-12.pdf', bytes, { type: 'application/pdf' });
  *   files.link('reports/2026-12.pdf', { seconds: 600 });
  */
-import { Observable, throwError } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { catchError, filter, map, switchMap, take } from 'rxjs/operators';
 
 import { given, LambforgeClient } from './client';
@@ -53,6 +53,14 @@ export interface StoragePage {
 export interface StorageLink {
   url: string;
   expiresAt: string;
+}
+
+/** How the browser takes a file. */
+export interface OpenAs {
+  /** saved under this name; nothing = opened */
+  saveAs?: string;
+  /** opened as this media type; nothing = the one it was uploaded with */
+  type?: string;
 }
 
 export interface NewUpload {
@@ -135,9 +143,12 @@ export class StorageBucket {
     );
   }
 
-  /** The whole file. A big one: `link()` and read it as a stream. */
-  read(key: string): Observable<Uint8Array> {
-    return this.link(key).pipe(switchMap(({ url }) => readLink(url, this.fetch)));
+  /**
+   * The whole file, or its `first` bytes (what is it really?). A big one:
+   * `link()` and read it as a stream. Not there = an error with `status` 404.
+   */
+  read(key: string, { first }: { first?: number } = {}): Observable<Uint8Array> {
+    return this.link(key).pipe(switchMap(({ url }) => readLink(url, { fetch: this.fetch, first })));
   }
 
   /**
@@ -178,9 +189,21 @@ export class StorageBucket {
   }
 
   /** Opens a file without a key, for an hour or `seconds` (7 days at most). */
-  link(key: string, options: { seconds?: number; saveAs?: string } = {}): Observable<StorageLink> {
+  link(key: string, options: { seconds?: number } & OpenAs = {}): Observable<StorageLink> {
     return withProblem(
       this.client.project$(STORAGE_DOCS.link, { bucket: this.name, key, ...given(options) }, 'projectStorageLink'),
+    );
+  }
+
+  /** The same for many files (200 at most) with one request, in the order given. */
+  links(files: ({ key: string } & OpenAs)[], options: { seconds?: number } = {}): Observable<StorageLink[]> {
+    if (!files.length) return of([]);
+    return withProblem(
+      this.client.project$(
+        STORAGE_DOCS.links,
+        { bucket: this.name, files: files.map((file) => given(file)), ...given(options) },
+        'projectStorageLinks',
+      ),
     );
   }
 

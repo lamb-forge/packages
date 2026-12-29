@@ -87,7 +87,8 @@ event: `LambdaDeployEventData` for `lambda.build.*` / `lambda.deploy.*`,
 
 ## Storage (0.5.0, graphql-server plan 100)
 
-`lf.storage` (`src/storage-api.ts`): buckets, upload, list, link, read, delete
+`lf.storage` (`src/storage-api.ts`): buckets, upload, list, link(s), read (or only
+the start of a file), delete
 with the scopes `storage:*`. The subpath `./storage` is only the browser half
 (`src/storage.ts`: `sendFile`, `readLink`), free of the client and the key; the
 Lambforge site uploads with it too. `sendFile` uses XMLHttpRequest where there
