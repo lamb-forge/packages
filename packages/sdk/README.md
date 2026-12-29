@@ -309,7 +309,7 @@ import { Lambforge } from '@lambforge/sdk';
 
 const lf = new Lambforge({ apiKey: process.env.LAMBFORGE_API_KEY! });
 
-lf.auth.createUser({ email, password, displayName }); // -> the person
+lf.auth.createUser({ email, password, displayName }); // -> the person; the password is optional
 lf.auth.getUserByEmail(email);                        // null = nobody
 lf.auth.list();                                       // 100 per page
 lf.auth.updateUser(uid, { displayName });

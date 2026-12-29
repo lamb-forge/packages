@@ -37,6 +37,12 @@ describe('lf.auth - Lambforge Auth people (scope auth:users)', () => {
     assert.deepEqual(call.variables, { projectId: 'p1', email: 'a@b.co', password: 'longenough', displayName: 'A' });
   });
 
+  it('createUser without a password sends none', async () => {
+    const { lf, calls } = lfWith(() => data('createProjectAuthUser', { uid: 'u1' }));
+    await lastValueFrom(lf.auth.createUser({ email: 'a@b.co' }));
+    assert.deepEqual(work(calls)[0].variables, { projectId: 'p1', email: 'a@b.co' });
+  });
+
   it('signInToken: one sign-in for a person; bad uids are refused before any call', async () => {
     const { lf, calls } = lfWith(() => data('createProjectAuthCustomToken', { token: 't' }));
     assert.equal(await lastValueFrom(lf.auth.signInToken('student_1')), 't');

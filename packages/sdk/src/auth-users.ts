@@ -44,7 +44,7 @@ export interface AuthUserPage {
 export interface NewAuthUser {
   email: string;
   /** 8-128 characters */
-  password: string;
+  password?: string;
   displayName?: string;
   /** your own id (1-128 of A-Z a-z 0-9 - _); default: generated */
   uid?: string;
@@ -113,10 +113,13 @@ export class AuthUsersApi {
     return withProblem(this.client.project$(AUTH_USER_DOCS.list, given({ pageToken }), 'projectAuthUsers'));
   }
 
-  /** A new person who signs in with e-mail + password. */
+  /**
+   * A new person. Without a password they sign in with Google, or choose one
+   * with "Forgotten password?" on the page; a user name needs one.
+   */
   createUser(user: NewAuthUser): Observable<AuthUser> {
-    if (!user?.email || !user?.password) {
-      return this.client.refuse('auth.createUser: email and password are required');
+    if (!user?.email) {
+      return this.client.refuse('auth.createUser: email is required');
     }
     if (user.uid !== undefined && !UID.test(user.uid)) {
       return this.client.refuse('auth.createUser: uid must be 1-128 of A-Z a-z 0-9 - _');
