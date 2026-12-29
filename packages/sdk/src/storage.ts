@@ -122,7 +122,8 @@ const byXhr$ = (
     filter(({ type }) => type === 'upload_progress' || type === 'download_load'),
     map((event) =>
       event.type === 'download_load'
-        ? { number: part.number, sent: part.size, etag: event.responseHeaders.etag ?? '' }
+        ? // rxjs leaves the end of the header's line on its value
+          { number: part.number, sent: part.size, etag: (event.responseHeaders.etag ?? '').trim() }
         : { number: part.number, sent: Math.min(event.loaded, part.size), etag: null },
     ),
   );

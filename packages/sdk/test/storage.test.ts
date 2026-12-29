@@ -80,6 +80,41 @@ describe('sendFile - the bytes, straight to the storage', () => {
     assert.equal(asked, 1);
   });
 
+  it('in a browser: XMLHttpRequest, its progress and a clean etag', async () => {
+    const sent: { url: string; type?: string; credentials: boolean }[] = [];
+    /** as much of it as rxjs uses */
+    class FakeXhr extends EventTarget {
+      upload = new EventTarget();
+      status = 200;
+      response = '';
+      responseType = '';
+      timeout = 0;
+      withCredentials = false;
+      #headers: Record<string, string> = {};
+      #url = '';
+      open(_method: string, url: string) { this.#url = url; }
+      setRequestHeader(name: string, value: string) { this.#headers[name] = value; }
+      getAllResponseHeaders() { return 'content-length: 0\r\netag: "abc"\r\n'; }
+      abort() {}
+      send() {
+        sent.push({ url: this.#url, type: this.#headers['content-type'], credentials: this.withCredentials });
+        const event = (type: string, loaded: number) => Object.assign(new Event(type), { loaded, total: 5 });
+        this.upload.dispatchEvent(event('progress', 3));
+        this.dispatchEvent(event('load', 0));
+      }
+    }
+    const scope = globalThis as { XMLHttpRequest?: unknown };
+    scope.XMLHttpRequest = FakeXhr;
+    try {
+      const all = await lastValueFrom(sendFile(new Blob(['hello']), upload(5)).pipe(toArray()));
+      assert.deepEqual(all.map((p) => p.sent), [0, 3, 5]);
+      assert.deepEqual(all[2].parts, [{ number: 1, etag: '"abc"' }]);
+      assert.deepEqual(sent, [{ url: 'https://s/1', type: 'text/plain', credentials: false }]);
+    } finally {
+      delete scope.XMLHttpRequest;
+    }
+  });
+
   it('another size than asked is refused before anything is sent', async () => {
     const { fetch, puts } = memory();
     await assert.rejects(lastValueFrom(sendFile(new Blob(['hello!']), upload(5), { fetch })), /for 5 bytes, not 6/);
