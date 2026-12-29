@@ -19,6 +19,7 @@ scopes you need. It is shown once (`lfk_...`) and never leaves your server.
 | `lf.ai` | `usage:read` (reads), `budgets:manage` (budget writes) |
 | `lf.webhooks` | `webhooks:manage` |
 | `lf.agents` | `agents:session` (sessions), `embeddings:create`, `agents:manage` (list) |
+| `lf.storage` | `storage:read`, `storage:write`, `storage:delete` |
 
 ```ts
 import { Lambforge } from '@lambforge/sdk';
@@ -219,6 +220,48 @@ lf.agents.list();
 the Lambforge API, also answer `currentKey` (`{ keyId, projectId, role,
 scopes, agents, secret }`) - the sdk asks it once before the first call that
 needs the project (`sessions.create` does not).
+
+## Storage: the files of your app
+
+A private place for the project's own files. Make a bucket on Project ->
+Storage (or with `lf.storage.createBucket('files')`), and a key with the
+`storage:` scopes; it may be limited to buckets or folders.
+
+```ts
+const files = lf.storage.bucket('files');
+
+files.upload('reports/2026-12.pdf', bytes, { type: 'application/pdf' }); // -> { key, size, updatedAt }
+files.list({ folder: 'reports/' });                  // -> { folders, files, next }
+files.link('reports/2026-12.pdf', { seconds: 600 }); // -> { url, expiresAt }: opens without a key
+files.read('reports/2026-12.pdf');                   // -> Uint8Array
+files.delete('reports/2026-12.pdf');                 // -> 1
+lf.storage.status();                                 // -> { usedBytes, maxBytes, buckets, ... }
+```
+
+Nothing is ever public: a file is opened with a link that expires (an hour by
+default, 7 days at most; `saveAs` makes the browser save it).
+
+### Uploads from a browser
+
+The key stays on your server; the bytes do not pass through it:
+
+```ts
+// server: check who asks, then allow exactly this file
+files.startUpload({ key: `avatars/${user.id}`, size, type }); // -> upload, send it to the browser
+files.finishUpload(upload.id, parts);                          // looks at what arrived
+
+// browser
+import { sendFile } from '@lambforge/sdk/storage';
+sendFile(file, upload).subscribe(({ sent, size, parts }) => ...); // parts: only in the last value
+```
+
+An upload takes only the size and type it was asked with, for an hour. A big
+file goes in parts (24 hours); `sendFile` cuts it and tries a part again.
+`cancelUpload(id)` gives its place back.
+
+A refusal has `error.problem` (`storageProblemOf(e)`): `full`, `not-in-plan`,
+`paused`, `no-bucket`, `bucket-exists`, `buckets-full`, `other-folder`,
+`invalid-input`.
 
 ## Sign people in
 

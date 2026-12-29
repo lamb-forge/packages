@@ -85,6 +85,16 @@ domains, limits, security, advice). `WebhookEvent.data` is typed per
 event: `LambdaDeployEventData` for `lambda.build.*` / `lambda.deploy.*`,
 `PlatformNoticeEventData` for the other platform notices.
 
+## Storage (0.5.0, graphql-server plan 100)
+
+`lf.storage` (`src/storage-api.ts`): buckets, upload, list, link, read, delete
+with the scopes `storage:*`. The subpath `./storage` is only the browser half
+(`src/storage.ts`: `sendFile`, `readLink`), free of the client and the key; the
+Lambforge site uploads with it too. `sendFile` uses XMLHttpRequest where there
+is one (progress), else fetch. The size and the type are signed in the links:
+send exactly what was asked for. A part's link is signed without a type, so
+none is sent with it.
+
 ## Files made by the build
 
 No built `.js` or `.d.ts` is committed. `npm run build` makes `dist/` and then

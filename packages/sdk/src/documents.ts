@@ -79,3 +79,18 @@ export const AUTH_USER_DOCS = {
   update: `mutation ($projectId: String!, $uid: String!, $email: String, $password: String, $displayName: String, $emailVerified: Boolean) { updateProjectAuthUser(projectId: $projectId, uid: $uid, email: $email, password: $password, displayName: $displayName, emailVerified: $emailVerified) { ${AUTH_USER} } }`,
   byEmail: `query ($projectId: String!, $email: String!) { projectAuthUserByEmail(projectId: $projectId, email: $email) { ${AUTH_USER} } }`,
 };
+
+const STORAGE = 'projectId allowed maxBytes maxBuckets usedBytes files buckets { name createdAt removing }';
+const STORED_FILE = 'key size updatedAt';
+
+// Storage (plan 100): storage:read, storage:write, storage:delete
+export const STORAGE_DOCS = {
+  status: `query ($projectId: String!) { projectObjectStorage(projectId: $projectId) { ${STORAGE} } }`,
+  createBucket: `mutation ($projectId: String!, $name: String!) { createProjectBucket(projectId: $projectId, name: $name) { ${STORAGE} } }`,
+  start: `mutation ($projectId: String!, $bucket: String!, $key: String!, $size: Float!, $type: String!) { startProjectUpload(projectId: $projectId, bucket: $bucket, key: $key, size: $size, type: $type) { id expiresAt parts { number size url } } }`,
+  finish: `mutation ($projectId: String!, $id: String!, $parts: [ObjectStorageUploadedPart!]) { finishProjectUpload(projectId: $projectId, id: $id, parts: $parts) { ${STORED_FILE} } }`,
+  cancel: `mutation ($projectId: String!, $id: String!) { cancelProjectUpload(projectId: $projectId, id: $id) }`,
+  list: `query ($projectId: String!, $bucket: String!, $folder: String, $first: Int, $after: String) { projectStorageFiles(projectId: $projectId, bucket: $bucket, folder: $folder, first: $first, after: $after) { folders files { ${STORED_FILE} } next } }`,
+  link: `query ($projectId: String!, $bucket: String!, $key: String!, $seconds: Int, $saveAs: String) { projectStorageLink(projectId: $projectId, bucket: $bucket, key: $key, seconds: $seconds, saveAs: $saveAs) { url expiresAt } }`,
+  remove: `mutation ($projectId: String!, $bucket: String!, $keys: [String!]!) { deleteProjectFiles(projectId: $projectId, bucket: $bucket, keys: $keys) }`,
+};

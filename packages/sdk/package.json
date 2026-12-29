@@ -1,7 +1,7 @@
 {
   "name": "@lambforge/sdk",
   "version": "0.4.5",
-  "description": "Lambforge from your server with one API key: your bill (plan, infrastructure, AI, invoices), AI usage and budgets, project webhooks, agent sessions and embeddings - RxJS Observables",
+  "description": "Lambforge from your server with one API key: your bill (plan, infrastructure, AI, invoices), AI usage and budgets, project webhooks, files, agent sessions and embeddings - RxJS Observables",
   "license": "MIT",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -33,6 +33,9 @@
       ],
       "mcp-connections": [
         "dist/mcp-connections.d.ts"
+      ],
+      "storage": [
+        "dist/storage.d.ts"
       ]
     }
   },
@@ -76,6 +79,10 @@
     "./mcp-connections": {
       "types": "./dist/mcp-connections.d.ts",
       "default": "./dist/mcp-connections.js"
+    },
+    "./storage": {
+      "types": "./dist/storage.d.ts",
+      "default": "./dist/storage.js"
     }
   },
   "files": [
@@ -86,7 +93,9 @@
     "mcp-connections.js",
     "mcp-connections.d.ts",
     "sign-in.js",
-    "sign-in.d.ts"
+    "sign-in.d.ts",
+    "storage.js",
+    "storage.d.ts"
   ],
   "repository": {
     "type": "git",
@@ -103,7 +112,8 @@
     "rxjs",
     "auth",
     "mcp",
-    "oidc"
+    "oidc",
+    "storage"
   ],
   "publishConfig": {
     "access": "public"

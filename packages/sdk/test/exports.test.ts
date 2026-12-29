@@ -18,6 +18,7 @@ const EXPECTED: Record<string, string[]> = {
   './auth': ['createTokenVerifier', 'authConfigFromEnv', 'LambforgeAuthError'],
   './sign-in': ['lambforgeSignIn', 'LambforgeSignIn', 'SignInError'],
   './mcp-connections': ['McpConnectionsApi', 'McpConnectionsError', 'connectionProblem', 'MCP_CONNECTION_DOCS', 'CONNECTION_DAYS', 'CONNECTION_NAME_MAX'],
+  './storage': ['sendFile', 'readLink'],
 };
 
 describe('package exports', () => {
